@@ -26,6 +26,7 @@ pub struct ToolVersions {
     node: Option<String>,
     rust: Option<String>,
     winget: bool,
+    windows: bool,
 }
 
 fn execute(program: impl AsRef<OsStr>, args: &[&str]) -> std::io::Result<Output> {
@@ -116,6 +117,7 @@ pub async fn inspect_tools(
             node: version("node", &["--version"]),
             rust: version("rustup", &["--version"]),
             winget: cfg!(windows) && version("winget", &["--version"]).is_some(),
+            windows: cfg!(windows),
         }
     })
     .await

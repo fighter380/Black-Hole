@@ -196,7 +196,7 @@
     }
   };
 
-  invoke("app_release_info").then(async ({ version, notes: installedNotes, windows_defaults_available }) => {
+  invoke("app_release_info").then(async ({ version, notes: installedNotes, windows_defaults_available, auto_updates_available }) => {
     localVersion = version;
     el("app-version-value").textContent = `v${version}`;
     addReleaseNotes(version, installedNotes ?? "");
@@ -206,6 +206,11 @@
     renderHistory();
     showState("unknown", `Version ${version} installée.`);
     BlackHoleDefaults.init(windows_defaults_available);
+    if (!auto_updates_available) {
+      check.hidden = true;
+      showState("unknown", "Le canal de mise à jour automatique publie actuellement des installateurs Windows x64.");
+      return;
+    }
     await checkUpdates(true);
     if (localStorage.getItem(seenKey) !== version) openStartupPanel();
   }).catch(() => showState("error", "Impossible de lire la version installée."));

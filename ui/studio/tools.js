@@ -40,6 +40,7 @@ window.BlackHoleTools = (({ invoke }) => {
     }
     for (const button of installerButtons) {
       const tool = button.dataset.toolInstall;
+      button.hidden = versions?.windows === false && tool !== "arduino_avr";
       button.disabled = busy || probing || Boolean(versions?.[tool]) ||
         (tool === "arduino_avr" ? !versions?.arduino_cli : !versions?.winget);
       button.textContent = versions?.[tool] ? "Détecté" : "Installer";
@@ -49,7 +50,9 @@ window.BlackHoleTools = (({ invoke }) => {
       button.setAttribute("aria-pressed", String(active));
       button.textContent = active ? "Désactiver" : "Activer";
     }
-    el("tools-winget").textContent = versions?.winget === false ? "WinGet n’est pas détecté. Les outils installés restent utilisables." : "";
+    el("tools-winget").textContent = versions?.windows === false
+      ? "Installe les outils avec le gestionnaire de paquets de ta distribution. Le cœur Arduino AVR peut être installé ici dès qu’Arduino CLI est détecté."
+      : versions?.winget === false ? "WinGet n’est pas détecté. Les outils installés restent utilisables." : "";
     el("tools-refresh").disabled = busy || probing;
     el("tools-python-save").disabled = busy;
     el("tools-pip-install").disabled = busy || probing || !versions?.pip;

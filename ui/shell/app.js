@@ -1549,7 +1549,7 @@ btnColor.onclick = () => codeMirrorEditor?.pickColor();
 
 btnArduinoCli.onclick = () => openModal(
   "Chemin d’Arduino CLI",
-  "Indique le chemin complet vers arduino-cli.exe, ou saisis « auto » pour la détection automatique.",
+  "Indique le chemin complet vers Arduino CLI, ou saisis « auto » pour la détection automatique.",
   localStorage.getItem("sbbh_arduino_cli") || "auto",
   path => {
     if (path.toLowerCase() === "auto") localStorage.removeItem("sbbh_arduino_cli");

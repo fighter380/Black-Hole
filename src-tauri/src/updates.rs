@@ -12,6 +12,7 @@ pub struct InstalledRelease {
     version: String,
     notes: Option<&'static str>,
     windows_defaults_available: bool,
+    auto_updates_available: bool,
 }
 
 #[derive(Serialize)]
@@ -42,6 +43,7 @@ pub fn app_release_info(app: tauri::AppHandle) -> InstalledRelease {
         version: app.package_info().version.to_string(),
         notes: (!notes.is_empty()).then_some(notes),
         windows_defaults_available: cfg!(windows),
+        auto_updates_available: cfg!(all(windows, target_arch = "x86_64")),
     }
 }
 

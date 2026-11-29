@@ -209,6 +209,42 @@ enum StoredGraphLinks {
 }
 static GRAPH_LINKS_LOCK: Mutex<()> = Mutex::new(());
 
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn graph_links_survive_a_new_vault_location() {
+        let temp = tempfile::tempdir().unwrap();
+        let vault = temp.path().join("vault");
+        fs::create_dir_all(vault.join("Notes")).unwrap();
+        fs::write(vault.join("Notes").join("Départ.md"), "Première note\r\n").unwrap();
+        fs::write(vault.join("projet.py"), "print('suite')\n").unwrap();
+        let source = "Notes/Départ.md".to_string();
+        let target = "projet.py".to_string();
+        set_graph_link(
+            vault.to_str().unwrap().into(),
+            source.clone(),
+            target.clone(),
+            true,
+        )
+        .unwrap();
+
+        let shared = temp.path().join("volume partagé");
+        fs::rename(vault, &shared).unwrap();
+        let root = shared.to_str().unwrap().to_string();
+        let links = list_graph_links(root.clone()).unwrap();
+        assert_eq!(links.manual, [[source.clone(), target.clone()]]);
+        assert_eq!(
+            read_file(root.clone(), source.clone()).unwrap(),
+            "Première note\r\n"
+        );
+        let renamed = rename_file(root.clone(), source, "Suite".into()).unwrap();
+        assert_eq!(renamed, "Notes/Suite.md");
+        assert_eq!(list_graph_links(root).unwrap().manual, [[renamed, target]]);
+    }
+}
+
 fn vault_entries(root: &Path) -> impl Iterator<Item = DirEntry> {
     WalkDir::new(root)
         .into_iter()

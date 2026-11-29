@@ -1,0 +1,75 @@
+name: Vérification Arch Linux
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  arch:
+    runs-on: ubuntu-latest
+    container: archlinux:base-devel
+    timeout-minutes: 35
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Installer les dépendances Arch
+        run: |
+          pacman -Syu --noconfirm --needed git nodejs npm rust pkgconf webkit2gtk-4.1 \
+            librsvg libayatana-appindicator openssl dbus xdotool xorg-server-xvfb
+
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Construire l’éditeur et vérifier la portabilité des données
+        run: |
+          npm ci
+          npm run build:editor
+          cargo test --locked --manifest-path src-tauri/Cargo.toml
+
+      - name: Compiler l’application Arch
+        run: npm exec --yes --package=@tauri-apps/cli@2.12.6 -- tauri build --debug --no-bundle -- --locked
+
+      - name: Ouvrir les deux fenêtres dans un écran de test
+        env:
+          # Le conteneur GitHub Actions tourne en root. Ce réglage reste limité au test.
+          WEBKIT_DISABLE_SANDBOX_THIS_IS_DANGEROUS: '1'
+        run: |
+          xvfb-run -a dbus-run-session -- bash -euo pipefail <<'BASH'
+          app="$PWD/src-tauri/target/debug/second-brain-black-hole"
+          export HOME
+          HOME=$(mktemp -d)
+          export XDG_DATA_HOME="$HOME/data" XDG_CONFIG_HOME="$HOME/config" XDG_CACHE_HOME="$HOME/cache"
+          pid=
+          trap 'if [[ -n "$pid" ]]; then kill "$pid" 2>/dev/null || true; fi; rm -rf -- "$HOME"' EXIT
+
+          expect_window() {
+            local title="$1"
+            shift
+            "$app" "$@" > "$HOME/black-hole.log" 2>&1 &
+            pid=$!
+            for attempt in {1..30}; do
+              if xdotool search --onlyvisible --all --pid "$pid" --name "$title" >/dev/null 2>&1; then
+                kill "$pid"
+                wait "$pid" || true
+                pid=
+                return 0
+              fi
+              if ! kill -0 "$pid" 2>/dev/null; then break; fi
+              sleep 1
+            done
+            cat "$HOME/black-hole.log"
+            printf 'Fenêtre introuvable : %s\n' "$title" >&2
+            return 1
+          }
+
+          expect_window 'Second Brain Black Hole'
+          printf 'print("Black Hole")\n' > "$HOME/arch-preview.py"
+          expect_window 'arch-preview.py' "$HOME/arch-preview.py"
+          BASH
