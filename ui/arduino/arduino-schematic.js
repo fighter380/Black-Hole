@@ -671,6 +671,7 @@
     const snapshot = JSON.stringify(model);
     try {
       await invoke("save_arduino_schematic", { ...project, schematic: JSON.parse(snapshot) });
+      document.dispatchEvent(new Event("black-hole-vault-change"));
       dirty = snapshot !== JSON.stringify(model);
       message(dirty ? "Le schéma a encore des modifications en cours." : "Schéma enregistré.");
     } catch (error) {

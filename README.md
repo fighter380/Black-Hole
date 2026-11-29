@@ -50,3 +50,14 @@ Le dossier partagé contient les notes, les projets, les liens du graphe (`.sbbh
 Avec un volume NTFS partagé, désactive le démarrage rapide de Windows et éteins complètement le système avant de basculer. Évite de modifier le volume depuis l’autre système pendant une hibernation.
 
 [Dual boot avec Windows sur l’ArchWiki](https://wiki.archlinux.org/title/Dual_boot_with_Windows)
+
+## Synchroniser un coffre avec Supabase
+
+1. Crée un projet dans [Supabase](https://supabase.com/dashboard). Dans **SQL Editor**, exécute [black-hole-sync.sql](supabase/black-hole-sync.sql). Le script configure le bucket privé, les accès limités au compte et les notifications Realtime.
+2. Dans **Supabase → Authentication → Sign In / Providers → GitHub**, copie l’URL de rappel `https://<référence-du-projet>.supabase.co/auth/v1/callback`. Crée une [OAuth App GitHub](https://github.com/settings/applications/new) nommée **Black Hole**. Utilise l’URL du dépôt comme page d’accueil et colle l’URL Supabase dans **Authorization callback URL**. Garde **Enable Device Flow** désactivé.
+3. Dans GitHub, récupère le **Client ID** et génère un **Client secret**. Colle ces deux valeurs uniquement dans le fournisseur GitHub de Supabase et active-le. Dans **Supabase → Authentication → URL Configuration → Redirect URLs**, ajoute exactement `http://127.0.0.1:*/auth/callback/*`. Le port et le dernier segment changent à chaque connexion. [Configuration GitHub dans Supabase](https://supabase.com/docs/guides/auth/social-sign-in/auth-github)
+4. Ouvre **Synchronisation** dans Black Hole. Colle l’URL Supabase et sa clé publique `sb_publishable_…`, puis clique sur **Se connecter avec GitHub**. Autorise la connexion dans ton navigateur, puis reviens à Black Hole. Sur le premier appareil, ouvre ton coffre et clique sur **Synchroniser ce coffre**. Sur l’autre appareil, utilise le même projet et le même compte GitHub. Ouvre un dossier vide puis active la synchronisation pour récupérer le coffre.
+
+Black Hole synchronise un coffre par compte. La synchronisation démarre sur les fichiers enregistrés, reprend automatiquement au retour du réseau avec l’application ouverte et détecte aussi les changements faits dans un autre éditeur. Au prochain lancement, l’app compare les fichiers du coffre à leur dernier état synchronisé. Si un fichier est ouvert ici, sa version distante attend la fermeture de l’onglet. Un conflit conserve la version locale dans `Conflits/` et applique la version distante au chemin original.
+
+La première version couvre les formats de notes, de code et d’images pris en charge jusqu’à 8 Mio par fichier, les liens du graphe et les schémas. Les dépendances, `.git`, `.env` et les dossiers cachés restent locaux. Les chemins d’interpréteurs et les ports série se règlent sur chaque appareil. Supabase conserve les révisions publiées. Le panneau Synchronisation affiche les conflits, et l’historique des révisions est consultable dans Supabase.

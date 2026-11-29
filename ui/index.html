@@ -18,6 +18,9 @@
     <button id="open-tools" class="lab-rail-button" type="button" aria-label="Outils et installations" title="Outils et installations">
       <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="m14 6 4 4 3-3a5 5 0 0 1-6 6l-8 8-3-3 8-8a5 5 0 0 1 6-6z"/></svg>
     </button>
+    <button id="open-sync" class="lab-rail-button" type="button" aria-label="Synchronisation" title="Synchronisation">
+      <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M6.2 17H5a3.5 3.5 0 0 1-.4-7 6 6 0 0 1 11.7-1.4A4.4 4.4 0 0 1 19 17h-1.2m-8.3-1L12 13.5l2.5 2.5M12 14v6"/></svg>
+    </button>
     <button id="app-version" class="lab-rail-button lab-version" type="button" aria-label="Mises à jour" title="Mises à jour et nouveautés">
       <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="m10 3-.7 2.6-2 .9-2.5-1.1-2 3.4 2 1.6v2.3l-2 1.6 2 3.4 2.5-1.1 2 .9L10 21h4l.7-2.6 2-.9 2.5 1.1 2-3.4-2-1.6v-2.3l2-1.6-2-3.4-2.5 1.1-2-.9L14 3z"/><circle cx="12" cy="12" r="3"/></svg><span id="app-version-value">…</span><span id="app-version-indicator" aria-hidden="true"></span>
     </button>
@@ -323,6 +326,39 @@
     </div>
   </aside>
 
+  <dialog id="sync-dialog" class="lab-new-dialog lab-tools-dialog" aria-labelledby="sync-title">
+    <header><h2 id="sync-title">Synchronisation</h2><button id="sync-close" class="lab-btn" type="button">Fermer</button></header>
+    <section class="lab-sync-content">
+      <p id="sync-status" role="status">Configure ton projet Supabase.</p>
+      <form id="sync-config-form">
+        <label for="sync-url">URL du projet</label>
+        <input id="sync-url" class="lab-control" type="url" placeholder="https://ton-projet.supabase.co" required />
+        <label for="sync-key">Clé publique Supabase</label>
+        <input id="sync-key" class="lab-control" placeholder="sb_publishable_…" required />
+        <button class="lab-btn lab-btn-run" type="submit">Connecter le projet</button>
+      </form>
+      <div id="sync-login" class="lab-updates-actions" hidden>
+        <button id="sync-login-github" class="lab-btn lab-btn-run" type="button">Se connecter avec GitHub</button>
+        <button id="sync-cancel-login" class="lab-btn" type="button" hidden>Annuler la connexion</button>
+        <button id="sync-forget-project" class="lab-btn" type="button">Changer de projet</button>
+      </div>
+      <p id="sync-account"></p>
+      <p id="sync-folder"></p>
+      <div class="lab-updates-actions">
+        <button id="sync-enable" class="lab-btn lab-btn-run" type="button" hidden>Synchroniser ce coffre</button>
+        <button id="sync-refresh" class="lab-btn" type="button" hidden>Synchroniser maintenant</button>
+        <button id="sync-pause" class="lab-btn" type="button" hidden>Désactiver sur cet appareil</button>
+        <button id="sync-logout" class="lab-btn" type="button" hidden>Se déconnecter</button>
+      </div>
+      <p id="sync-inclusion" hidden>Les fichiers pris en charge de ce coffre seront envoyés à ton compte. Sur un nouvel appareil, choisis un dossier vide pour les récupérer.</p>
+      <div id="sync-conflicts-section" hidden>
+        <h3>Fichiers en conflit</h3>
+        <ul id="sync-conflicts"></ul>
+        <button id="sync-clear-conflicts" class="lab-btn" type="button">Marquer comme lus</button>
+      </div>
+    </section>
+  </dialog>
+
   <dialog id="updates-dialog" class="lab-updates" aria-labelledby="updates-title">
     <header class="lab-updates-header">
       <h2 id="updates-title">Mises à jour</h2>
@@ -360,6 +396,7 @@
   <script src="arduino/arduino-schematic.js"></script>
   <script src="studio/tools.js"></script>
   <script src="studio/windows-defaults.js"></script>
+  <script src="editor/cloud-sync.js"></script>
   <script src="shell/app.js"></script>
   <script src="release/updates.js"></script>
 </body>

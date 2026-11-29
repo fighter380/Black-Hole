@@ -26,6 +26,7 @@ const result = await build({
     "web-editor": "editor/studio/web-editor.js",
     "javascript-worker": "editor/web/javascript-worker.js",
     "arduino-worker": "editor/arduino/arduino-worker.js",
+    "cloud-sync": "editor/cloud/sync.js",
   },
   outdir: "ui/editor",
   bundle: true,

@@ -1017,6 +1017,7 @@ function removeOpenDocument(path) {
   }
   renderOpenTabs();
   updateExplorer();
+  cloudSync.request();
   return nextFile;
 }
 
@@ -1403,12 +1404,13 @@ function readVault(root) {
   ]);
 }
 
-async function reloadVault() {
+async function reloadVault(fromCloud = false) {
   const root = vaultPath;
   const revision = graphLinksRevision;
   const [entries, links, folders] = await readVault(root);
   if (root !== vaultPath) return;
   applyVault(entries, revision === graphLinksRevision ? links : savedGraphLinks, folders);
+  if (!fromCloud) cloudSync.request();
 }
 
 function applyVault(entries, links, folders) {
@@ -1693,6 +1695,7 @@ async function switchFolder(newPath) {
     localStorage.setItem("sbbh_vault_path", vaultPath);
     updateFolderPicker();
     applyVault(entries, links, folders);
+    cloudSync.request();
     return true;
   } catch (error) {
     alert(String(error));
@@ -1869,7 +1872,7 @@ document.addEventListener("black-hole-language-change", () => {
 
 window.addEventListener("keydown", (e) => {
   if (e.defaultPrevented || !document.getElementById("lab-modal").hidden || colorDialog.open || newMenu.open || BlackHoleTools.isOpen
-      || document.getElementById("updates-dialog").open) return;
+      || document.getElementById("updates-dialog").open || document.getElementById("sync-dialog").open) return;
   if (e.key === "F2" && !drawer.hidden) {
     e.preventDefault();
     openRenameModal();
@@ -1897,6 +1900,21 @@ window.addEventListener("keydown", (e) => {
 /* ============================================================
    6. Boot + optimisation agressive GPU/RAM sur main.js
    ============================================================ */
+const cloudSync = BlackHoleSync.start({
+  getRoot: () => vaultPath,
+  canApply(path) {
+    if (fileOperation || graphLinkPending || gitPanel.busy || pythonRunning || arduinoCompiling
+        || openDocuments.has(path)) return false;
+    if (path.endsWith(".sbbh-schematic.json") && (ArduinoSchematic.isOpen || ArduinoSchematic.hasUnsavedChanges)) {
+      const sketchPath = path.split("/").slice(0, -1).join("/");
+      return !ArduinoSchematic.matches({ vaultPath, sketchPath });
+    }
+    return true;
+  },
+  reload: () => reloadVault(true),
+});
+document.addEventListener("black-hole-vault-change", () => cloudSync.request());
+
 (async function boot() {
   updateWorkspaceVisibility();
   measureCharWidth();

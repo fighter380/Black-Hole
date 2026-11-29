@@ -9,7 +9,7 @@ mod updates;
 mod workspace;
 
 use studio::{arduino, python, serial, tools};
-use workspace::{external_files, source_control, vault};
+use workspace::{external_files, oauth, source_control, sync, vault};
 
 fn command_without_console(program: impl AsRef<OsStr>) -> Command {
     let mut command = Command::new(program);
@@ -37,6 +37,7 @@ fn main() {
         .manage(serial::SerialMonitor::default())
         .manage(updates::DownloadedUpdate::default())
         .manage(external_files::ExternalFiles::default())
+        .manage(oauth::CloudLogin::default())
         .setup(|app| {
             let startup_file = std::env::args_os()
                 .nth(1)
@@ -77,6 +78,12 @@ fn main() {
             vault::list_graph_links,
             vault::set_graph_link,
             vault::rename_file,
+            sync::sync_scan,
+            sync::sync_read,
+            sync::sync_apply,
+            oauth::begin_cloud_login,
+            oauth::complete_cloud_login,
+            oauth::cancel_cloud_login,
             python::run_python,
             tools::inspect_tools,
             tools::install_tool,

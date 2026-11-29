@@ -15,4 +15,8 @@ dirs = "5"
 serialport = { version = "4.10", default-features = false }
 tauri-plugin-updater = "2"
 tauri-plugin-dialog = "2"
+open = "5"
+uuid = { version = "1", features = ["v4"] }
 tempfile = "3"
+base64 = "0.22"
+sha2 = "0.10"
