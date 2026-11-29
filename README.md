@@ -28,7 +28,14 @@ cargo tauri dev
 
 ## Arch Linux
 
-Installe les dépendances Tauri ainsi que Git, Node.js, npm et Rust sur Arch. Lance ensuite ces commandes depuis le dossier du projet.
+Sur Arch Linux x86_64, télécharge `Black-Hole_<version>_x86_64.AppImage` depuis la [release de Black Hole](https://github.com/fighter380/Blak-Hole/releases/tag/rolling). Dans le dossier de téléchargement, remplace `<version>` dans le nom par le numéro publié, puis rends le fichier exécutable et lance-le.
+
+```bash
+chmod +x 'Black-Hole_<version>_x86_64.AppImage'
+./'Black-Hole_<version>_x86_64.AppImage'
+```
+
+Pour mettre à jour sous Linux, télécharge l’AppImage de la nouvelle version. Pour compiler depuis les sources, installe les dépendances Tauri ainsi que Git, Node.js, npm et Rust sur Arch, puis lance ces commandes depuis le dossier du projet.
 
 ```bash
 npm ci
@@ -37,7 +44,7 @@ npm exec --yes --package=@tauri-apps/cli@2.12.6 -- tauri build --no-bundle
 ./src-tauri/target/release/second-brain-black-hole
 ```
 
-Le workflow **Vérification Arch Linux** compile le projet dans un conteneur Arch, teste qu’un coffre déplacé conserve ses liens et vérifie le lancement des fenêtres principale et d’édition rapide. Le canal de mise à jour automatique publie actuellement pour Windows x64. Pour le port série sous Arch, vérifie que ton compte a accès à la carte. Pour les paquets Python, sélectionne l’interpréteur de ton environnement virtuel dans **Outils → Paquets Python**.
+Le workflow **Vérification Arch Linux** compile le projet dans un conteneur Arch, teste qu’un coffre déplacé conserve ses liens et vérifie le lancement des fenêtres principale et d’édition rapide. Pour le port série sous Arch, vérifie que ton compte a accès à la carte. Pour les paquets Python, sélectionne l’interpréteur de ton environnement virtuel dans **Outils → Paquets Python**.
 
 [Prérequis Tauri pour Arch](https://v2.tauri.app/start/prerequisites/#arch) · [Arduino sur Arch](https://wiki.archlinux.org/title/Arduino)
 
@@ -56,7 +63,8 @@ Avec un volume NTFS partagé, désactive le démarrage rapide de Windows et éte
 1. Crée un projet dans [Supabase](https://supabase.com/dashboard). Dans **SQL Editor**, exécute [black-hole-sync.sql](supabase/black-hole-sync.sql). Le script configure le bucket privé, les accès limités au compte et les notifications Realtime.
 2. Dans **Supabase → Authentication → Sign In / Providers → GitHub**, copie l’URL de rappel `https://<référence-du-projet>.supabase.co/auth/v1/callback`. Crée une [OAuth App GitHub](https://github.com/settings/applications/new) nommée **Black Hole**. Utilise l’URL du dépôt comme page d’accueil et colle l’URL Supabase dans **Authorization callback URL**. Garde **Enable Device Flow** désactivé.
 3. Dans GitHub, récupère le **Client ID** et génère un **Client secret**. Colle ces deux valeurs uniquement dans le fournisseur GitHub de Supabase et active-le. Dans **Supabase → Authentication → URL Configuration → Redirect URLs**, ajoute exactement `http://127.0.0.1:*/auth/callback/*`. Le port et le dernier segment changent à chaque connexion. [Configuration GitHub dans Supabase](https://supabase.com/docs/guides/auth/social-sign-in/auth-github)
-4. Ouvre **Synchronisation** dans Black Hole. Colle l’URL Supabase et sa clé publique `sb_publishable_…`, puis clique sur **Se connecter avec GitHub**. Autorise la connexion dans ton navigateur, puis reviens à Black Hole. Sur le premier appareil, ouvre ton coffre et clique sur **Synchroniser ce coffre**. Sur l’autre appareil, utilise le même projet et le même compte GitHub. Ouvre un dossier vide puis active la synchronisation pour récupérer le coffre.
+4. Pour publier l’application avec ton projet préconfiguré, ajoute la clé publique `sb_publishable_…` à la variable GitHub Actions `SUPABASE_PUBLISHABLE_KEY`. Les utilisateurs de la release peuvent ensuite cliquer directement sur **Synchronisation → Se connecter avec GitHub**. Une compilation locale sans cette configuration affiche le formulaire de projet. [Configuration de la publication](src-tauri/installer/README.md#première-activation)
+5. Autorise la connexion dans ton navigateur, puis reviens à Black Hole. Sur le premier appareil, ouvre ton coffre et clique sur **Synchroniser ce coffre**. Sur l’autre appareil, utilise le même compte GitHub, ouvre un dossier vide puis active la synchronisation pour récupérer le coffre.
 
 Black Hole synchronise un coffre par compte. La synchronisation démarre sur les fichiers enregistrés, reprend automatiquement au retour du réseau avec l’application ouverte et détecte aussi les changements faits dans un autre éditeur. Au prochain lancement, l’app compare les fichiers du coffre à leur dernier état synchronisé. Si un fichier est ouvert ici, sa version distante attend la fermeture de l’onglet. Un conflit conserve la version locale dans `Conflits/` et applique la version distante au chemin original.
 

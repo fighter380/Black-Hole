@@ -10,27 +10,34 @@ concurrency:
   cancel-in-progress: false
 
 permissions:
-  contents: write
+  contents: read
+
+env:
+  BLACK_HOLE_SUPABASE_URL: https://gzgcennfbvfktpseexnv.supabase.co
+  BLACK_HOLE_SUPABASE_PUBLISHABLE_KEY: ${{ vars.SUPABASE_PUBLISHABLE_KEY }}
 
 jobs:
-  windows:
+  plan:
     if: github.ref == 'refs/heads/main'
-    runs-on: windows-latest
-    defaults:
-      run:
-        shell: pwsh
+    runs-on: ubuntu-22.04
+    outputs:
+      build: ${{ steps.plan.outputs.build }}
+      version: ${{ steps.plan.outputs.version }}
+      highest: ${{ steps.plan.outputs.highest }}
     steps:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
           persist-credentials: false
 
-      - name: Lire le dernier build publié
-        id: previous
+      - name: Choisir une version commune pour Windows et Linux
+        id: plan
+        shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
           FIRST_BASE: ${{ github.event.before }}
         run: |
+          . ./src-tauri/installer/release-notes.ps1
           $tag = 'rolling'
           $headers = @{ Authorization = "Bearer $env:GH_TOKEN"; Accept = 'application/vnd.github+json' }
           $release = Invoke-RestMethod "$env:GITHUB_API_URL/repos/$env:GITHUB_REPOSITORY/releases/tags/$tag" -Headers $headers -SkipHttpErrorCheck -StatusCodeVariable status
@@ -38,14 +45,16 @@ jobs:
 
           $base = $env:FIRST_BASE
           $versions = @()
+          $previousPath = $null
           if ($status -eq 200) {
             if ($release.immutable -or $release.draft) { throw "La release rolling doit être publique et modifiable." }
-            foreach ($asset in $release.assets) {
-              if ($asset.name -match '^Black-Hole_(\d+\.\d+\.\d+)_x64-setup\.exe$') {
+            $assetNames = $release.assets.name
+            foreach ($name in $assetNames) {
+              if ($name -match '^Black-Hole_([0-9]+[.][0-9]+[.][0-9]+)_(x64-setup[.]exe|x86_64[.]AppImage)$') {
                 $versions += [version]$Matches[1]
               }
             }
-            if ($release.assets.name -contains 'latest.json') {
+            if ($assetNames -contains 'latest.json') {
               $previousPath = Join-Path $env:RUNNER_TEMP 'black-hole-previous.json'
               gh release download $tag --pattern latest.json --output $previousPath --repo $env:GITHUB_REPOSITORY
               if ($LASTEXITCODE -ne 0) { throw "Impossible de lire le manifeste publié." }
@@ -53,97 +62,215 @@ jobs:
               if ($previous.commit -notmatch '^[0-9a-f]{40}$') { throw "SHA publié invalide." }
               $base = $previous.commit
               $versions += [version]$previous.version
+              if ($env:GITHUB_EVENT_NAME -ne 'workflow_dispatch' -and $base -eq $env:GITHUB_SHA -and
+                  $assetNames -contains "Black-Hole_$($previous.version)_x64-setup.exe" -and
+                  $assetNames -contains "Black-Hole_$($previous.version)_x86_64.AppImage") {
+                "build=false" >> $env:GITHUB_OUTPUT
+                exit 0
+              }
             }
           }
+          if (([string]$env:BLACK_HOLE_SUPABASE_PUBLISHABLE_KEY).Trim() -cnotmatch '^sb_publishable_[A-Za-z0-9_-]+$') {
+            throw "Configure la variable de dépôt SUPABASE_PUBLISHABLE_KEY avec la clé sb_publishable_… de Supabase."
+          }
           $highest = $versions | Sort-Object -Descending | Select-Object -First 1
-          "base=$base" >> $env:GITHUB_OUTPUT
+          $configured = [version](Get-Content -Raw src-tauri/tauri.conf.json | ConvertFrom-Json).version
+          $version = Get-NextReleaseVersion $configured $highest
+          $notesPath = Join-Path $env:RUNNER_TEMP 'release-notes.md'
+          [IO.File]::WriteAllText($notesPath, (Get-ReleaseNotes $env:GITHUB_SHA $base $previousPath $version), [Text.UTF8Encoding]::new($false))
+          "build=true" >> $env:GITHUB_OUTPUT
+          "version=$version" >> $env:GITHUB_OUTPUT
           "highest=$highest" >> $env:GITHUB_OUTPUT
-          "already_published=$([string]($previous.commit -eq $env:GITHUB_SHA))" >> $env:GITHUB_OUTPUT
+
+      - uses: actions/upload-artifact@v4
+        if: steps.plan.outputs.build == 'true'
+        with:
+          name: release-plan
+          path: ${{ runner.temp }}/release-notes.md
+          if-no-files-found: error
+
+  windows:
+    needs: plan
+    if: needs.plan.outputs.build == 'true'
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: release-plan
+          path: release-plan
 
       - uses: actions/setup-node@v4
-        if: steps.previous.outputs.already_published != 'True'
         with:
           node-version: 22
           cache: npm
 
       - name: Construire l’éditeur
-        if: steps.previous.outputs.already_published != 'True'
         run: |
           npm ci
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           npm run build:editor
 
       - uses: dtolnay/rust-toolchain@stable
-        if: steps.previous.outputs.already_published != 'True'
 
       - name: Mettre en cache les dépendances Rust
-        if: steps.previous.outputs.already_published != 'True'
         uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           workspaces: src-tauri -> target
           cache-bin: 'false'
 
-      - name: Installer la CLI Tauri
-        if: steps.previous.outputs.already_published != 'True'
-        run: npm exec --yes --package=@tauri-apps/cli@2.12.6 -- tauri --version
-
-      - name: Signer l’installateur et produire les nouveautés
+      - name: Construire et signer l’installateur Windows
         id: build
-        if: steps.previous.outputs.already_published != 'True'
         env:
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
-          BASE_COMMIT: ${{ steps.previous.outputs.base }}
-          PUBLISHED_VERSION: ${{ steps.previous.outputs.highest }}
+          PUBLISHED_VERSION: ${{ needs.plan.outputs.highest }}
         run: |
           if (-not $env:TAURI_SIGNING_PRIVATE_KEY) { throw "Ajoute le secret TAURI_SIGNING_PRIVATE_KEY dans le dépôt." }
-          $releaseArgs = @{ AutoVersion = $true; BaseCommit = $env:BASE_COMMIT; UseNpmCli = $true }
-          $previousPath = Join-Path $env:RUNNER_TEMP 'black-hole-previous.json'
-          if (Test-Path -LiteralPath $previousPath) { $releaseArgs.PreviousManifest = $previousPath }
+          $releaseArgs = @{ AutoVersion = $true; UseNpmCli = $true; ReleaseNotesFile = 'release-plan/release-notes.md' }
           if ($env:PUBLISHED_VERSION) { $releaseArgs.PublishedVersion = [version]$env:PUBLISHED_VERSION }
           ./src-tauri/installer/build-release.ps1 @releaseArgs
 
-      - name: Publier sur la release rolling
-        if: steps.build.outcome == 'success'
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows-release
+          path: |
+            src-tauri/target/github-release/v${{ needs.plan.outputs.version }}/Black-Hole_${{ needs.plan.outputs.version }}_x64-setup.exe
+            src-tauri/target/github-release/v${{ needs.plan.outputs.version }}/latest.json
+          if-no-files-found: error
+
+  linux:
+    needs: plan
+    if: needs.plan.outputs.build == 'true'
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: release-plan
+          path: release-plan
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - name: Installer les dépendances Tauri
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev libxdo-dev patchelf libfuse2 file
+
+      - name: Mettre en cache les dépendances Rust
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          workspaces: src-tauri -> target
+          cache-bin: 'false'
+
+      - name: Construire l’éditeur
+        run: |
+          npm ci
+          npm run build:editor
+
+      - name: Construire l’AppImage Linux x86_64
+        env:
+          VERSION: ${{ needs.plan.outputs.version }}
+        run: |
+          export SBBH_RELEASE_NOTES_FILE="$PWD/release-plan/release-notes.md"
+          printf '{"version":"%s"}\n' "$VERSION" > release-plan/linux.json
+          npm exec --yes --package=@tauri-apps/cli@2.12.6 -- tauri build --bundles appimage --config "$PWD/release-plan/linux.json" -- --locked
+          shopt -s nullglob
+          bundles=(src-tauri/target/release/bundle/appimage/*_"$VERSION"_amd64.AppImage)
+          if [[ ${#bundles[@]} -ne 1 ]]; then
+            echo "AppImage introuvable ou ambiguë pour la version $VERSION." >&2
+            exit 1
+          fi
+          cp "${bundles[0]}" "release-plan/Black-Hole_${VERSION}_x86_64.AppImage"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: linux-release
+          path: release-plan/Black-Hole_${{ needs.plan.outputs.version }}_x86_64.AppImage
+          if-no-files-found: error
+
+  publish:
+    needs: [plan, windows, linux]
+    runs-on: ubuntu-22.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: '*-release'
+          path: publish
+          merge-multiple: true
+
+      - name: Publier les deux versions sur la release rolling
+        shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
-          VERSION: ${{ steps.build.outputs.version }}
+          VERSION: ${{ needs.plan.outputs.version }}
         run: |
-          $remote = git ls-remote --exit-code origin refs/heads/main
-          if ($LASTEXITCODE -ne 0) { throw "Impossible de vérifier la tête de main." }
-          if (($remote -split '\s+')[0] -ne $env:GITHUB_SHA) {
+          $headers = @{ Authorization = "Bearer $env:GH_TOKEN"; Accept = 'application/vnd.github+json' }
+          $api = "$env:GITHUB_API_URL/repos/$env:GITHUB_REPOSITORY"
+          $remote = Invoke-RestMethod "$api/git/ref/heads/main" -Headers $headers
+          if ($remote.object.sha -ne $env:GITHUB_SHA) {
             Write-Host 'Un push plus récent a remplacé ce build.'
             exit 0
           }
           $tag = 'rolling'
-          $folder = "src-tauri/target/github-release/v$env:VERSION"
-          $installer = "$folder/Black-Hole_$($env:VERSION)_x64-setup.exe"
-          $manifest = "$folder/latest.json"
+          $installer = "publish/Black-Hole_$($env:VERSION)_x64-setup.exe"
+          $appimage = "publish/Black-Hole_$($env:VERSION)_x86_64.AppImage"
+          $manifest = 'publish/latest.json'
+          foreach ($path in $installer, $appimage, $manifest) {
+            if (-not (Test-Path -LiteralPath $path -PathType Leaf)) { throw "Fichier de publication absent : $path" }
+          }
           $releaseInfo = Get-Content -Raw -Encoding UTF8 -LiteralPath $manifest | ConvertFrom-Json
-          $downloadUrl = $releaseInfo.platforms.'windows-x86_64'.url
+          if ($releaseInfo.version -ne $env:VERSION -or $releaseInfo.commit -ne $env:GITHUB_SHA) {
+            throw 'Le manifeste ne correspond pas aux fichiers de cette publication.'
+          }
+          $windowsUrl = $releaseInfo.platforms.'windows-x86_64'.url
+          $linuxUrl = "$env:GITHUB_SERVER_URL/$env:GITHUB_REPOSITORY/releases/download/$tag/$(Split-Path -Leaf $appimage)"
           $title = "Black Hole Stable v$env:VERSION"
-          $notes = "[Télécharger Black Hole pour Windows x64]($downloadUrl)`n`nLes utilisateurs de Black Hole peuvent installer cette version depuis le panneau Mises à jour."
           $recent = ($releaseInfo.notes -split '\r?\n\r?\n', 2)[0]
           $notesFile = Join-Path $env:RUNNER_TEMP 'black-hole-release-notes.md'
-          Set-Content -LiteralPath $notesFile -Encoding utf8 -Value "$notes`n`n## Nouveautés`n`n$recent"
-          $headers = @{ Authorization = "Bearer $env:GH_TOKEN"; Accept = 'application/vnd.github+json' }
-          $release = Invoke-RestMethod "$env:GITHUB_API_URL/repos/$env:GITHUB_REPOSITORY/releases/tags/$tag" -Headers $headers -SkipHttpErrorCheck -StatusCodeVariable status
+          @(
+            "- [Windows x64]($windowsUrl)"
+            "- [Linux x86_64 · AppImage]($linuxUrl)"
+            ''
+            'Sous Linux, rends le fichier exécutable puis lance-le.'
+            ''
+            '## Nouveautés'
+            ''
+            $recent
+          ) | Set-Content -LiteralPath $notesFile -Encoding utf8
+
+          $release = Invoke-RestMethod "$api/releases/tags/$tag" -Headers $headers -SkipHttpErrorCheck -StatusCodeVariable status
           if ($status -eq 404) {
-            gh release create $tag $installer $manifest --target $env:GITHUB_SHA --title $title --notes-file $notesFile --latest --repo $env:GITHUB_REPOSITORY
+            gh release create $tag $installer $appimage $manifest --target $env:GITHUB_SHA --title $title --notes-file $notesFile --latest --repo $env:GITHUB_REPOSITORY
             exit $LASTEXITCODE
           }
           if ($status -ne 200) { throw "GitHub Releases a renvoyé $status." }
 
-          gh release upload $tag $installer --repo $env:GITHUB_REPOSITORY
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          gh release edit $tag --title $title --notes-file $notesFile --latest --repo $env:GITHUB_REPOSITORY
+          gh release upload $tag $installer $appimage --repo $env:GITHUB_REPOSITORY
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           gh release upload $tag $manifest --clobber --repo $env:GITHUB_REPOSITORY
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          gh release edit $tag --title $title --notes-file $notesFile --latest --repo $env:GITHUB_REPOSITORY
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
-          # Keep the previous installer available until its replacement is published.
           foreach ($asset in $release.assets) {
-            if ($asset.name -match '^Black-Hole_(\d+\.\d+\.\d+)_x64-setup\.exe(\.sig)?$' -and
+            if ($asset.name -match '^Black-Hole_([0-9]+[.][0-9]+[.][0-9]+)_(x64-setup[.]exe([.]sig)?|x86_64[.]AppImage)$' -and
                 [version]$Matches[1] -lt [version]$env:VERSION) {
               gh release delete-asset $tag $asset.name --yes --repo $env:GITHUB_REPOSITORY
               if ($LASTEXITCODE -ne 0) { Write-Warning "Ancien fichier encore présent sur rolling : $($asset.name)" }

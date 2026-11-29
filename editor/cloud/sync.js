@@ -2,6 +2,7 @@ import { createClient } from "@supabase/supabase-js";
 import { planSync } from "./reconcile.js";
 
 const configKey = "sbbh_cloud_config";
+const defaultConfig = __BLACK_HOLE_DEFAULT_CLOUD__;
 const table = "black_hole_sync_files";
 const bucketName = "black-hole-backups";
 const updateInterval = 8_000;
@@ -45,6 +46,7 @@ function start({ getRoot, canApply, reload }) {
   const badge = el("open-sync");
   const status = el("sync-status");
   const setup = el("sync-config-form");
+  const officialProject = el("sync-restore-official-project");
   const credentials = el("sync-login");
   const loginButton = el("sync-login-github");
   const cancelLogin = el("sync-cancel-login");
@@ -52,7 +54,8 @@ function start({ getRoot, canApply, reload }) {
   const pause = el("sync-pause");
   const refresh = el("sync-refresh");
   const logout = el("sync-logout");
-  let config = stored(configKey);
+  const savedConfig = stored(configKey);
+  let config = defaultConfig && defaultConfig.url === savedConfig?.url ? defaultConfig : savedConfig ?? defaultConfig;
   let client;
   let subscription;
   let authSubscription;
@@ -82,6 +85,7 @@ function start({ getRoot, canApply, reload }) {
   function paint() {
     const bound = binding();
     setup.hidden = Boolean(client);
+    officialProject.hidden = !defaultConfig;
     credentials.hidden = !client || Boolean(user);
     logout.hidden = !user;
     enable.hidden = !user || Boolean(bound);
@@ -383,6 +387,12 @@ function start({ getRoot, canApply, reload }) {
     localStorage.removeItem(configKey);
     setStatus("Configure ton projet Supabase.");
     paint();
+  };
+  officialProject.onclick = () => {
+    if (!defaultConfig || client) return;
+    config = defaultConfig;
+    localStorage.removeItem(configKey);
+    connect(config);
   };
   el("sync-clear-conflicts").onclick = () => {
     const bound = binding();

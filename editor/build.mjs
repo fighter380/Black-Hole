@@ -8,6 +8,13 @@ const root = fileURLToPath(new URL("../", import.meta.url));
 const require = createRequire(import.meta.url);
 const libDir = path.dirname(require.resolve("typescript"));
 const libContents = {};
+const cloudUrl = process.env.BLACK_HOLE_SUPABASE_URL?.trim();
+const cloudKey = process.env.BLACK_HOLE_SUPABASE_PUBLISHABLE_KEY?.trim();
+const cloudConfig = cloudUrl || cloudKey ? { url: cloudUrl, key: cloudKey } : null;
+if (cloudConfig && (!/^https:\/\/[a-z0-9-]+\.supabase\.co$/.test(cloudUrl ?? "")
+    || !/^sb_publishable_[A-Za-z0-9_-]+$/.test(cloudKey ?? ""))) {
+  throw new Error("Configuration de distribution invalide : fournis l’URL Supabase et la clé sb_publishable_…");
+}
 
 async function includeLib(name) {
   if (Object.hasOwn(libContents, name)) return;
@@ -33,6 +40,7 @@ const result = await build({
   format: "iife",
   platform: "browser",
   target: "es2022",
+  define: { __BLACK_HOLE_DEFAULT_CLOUD__: JSON.stringify(cloudConfig) },
   minify: true,
   legalComments: "eof",
   metafile: true,
