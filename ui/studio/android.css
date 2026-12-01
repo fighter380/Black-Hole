@@ -1,0 +1,85 @@
+.lab-drawer.is-android .lab-workspace {
+  grid-template: minmax(0, 1fr) / minmax(0, 1.15fr) minmax(290px, 1fr);
+}
+
+#android-panel {
+  grid-area: 1 / 2;
+  display: grid;
+  grid-template-rows: auto auto minmax(0, 1fr) clamp(100px, 24vh, 220px);
+  min-width: 0;
+  min-height: 0;
+  border-left: 1px solid var(--background-modifier-border);
+  background: #17181d;
+}
+
+#android-panel[hidden], #android-screen [hidden] { display: none; }
+
+.lab-android-actions, .lab-android-status {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 7px;
+  padding: 8px 10px;
+}
+
+.lab-android-actions > select { flex: 1 1 120px; min-width: 0; }
+.lab-android-status { justify-content: space-between; color: var(--text-muted); font-size: 12px; }
+.lab-android-status label { white-space: nowrap; }
+.lab-android-status input { accent-color: #9c83f3; vertical-align: middle; }
+
+#android-screen {
+  display: grid;
+  grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+  place-items: center;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+  padding: 10px;
+  background: #111217;
+}
+
+#android-placeholder { max-width: 280px; text-align: center; color: var(--text-muted); }
+#android-image {
+  display: block;
+  min-width: 0;
+  min-height: 0;
+  max-width: 100%;
+  max-height: 100%;
+  width: auto;
+  height: auto;
+  border-radius: 6px;
+  cursor: pointer;
+  touch-action: none;
+  user-select: none;
+}
+
+.lab-android-console {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  border-top: 1px solid var(--background-modifier-border);
+}
+
+.lab-android-console button[aria-pressed="true"] { border-color: #8269c2; background: #352c4e; }
+#android-output {
+  flex: 1;
+  min-height: 0;
+  margin: 0;
+  padding: 5px 10px 10px;
+  overflow: auto;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font: 12px/1.5 var(--font-monospace);
+}
+
+.lab-android-config-form { display: grid; gap: 12px; padding: 14px; }
+.lab-android-config-form label { display: grid; gap: 5px; }
+.lab-android-config-form footer { display: flex; justify-content: flex-end; gap: 8px; }
+
+@container (max-width: 580px) {
+  .lab-drawer.is-android .lab-workspace {
+    grid-template: minmax(135px, 1fr) minmax(320px, 1.5fr) / minmax(0, 1fr);
+    overflow: auto;
+  }
+  #android-panel { grid-area: 2 / 1; border-left: 0; border-top: 1px solid var(--background-modifier-border); }
+}

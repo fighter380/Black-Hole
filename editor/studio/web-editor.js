@@ -10,7 +10,9 @@ import { javascript, localCompletionSource } from "@codemirror/lang-javascript";
 import { json } from "@codemirror/lang-json";
 import { python } from "@codemirror/lang-python";
 import { rust } from "@codemirror/lang-rust";
-import { bracketMatching, foldGutter, foldKeymap, indentOnInput, indentUnit } from "@codemirror/language";
+import { xml } from "@codemirror/lang-xml";
+import { bracketMatching, foldGutter, foldKeymap, indentOnInput, indentUnit, StreamLanguage } from "@codemirror/language";
+import { java, kotlin } from "@codemirror/legacy-modes/mode/clike";
 import { EditorState } from "@codemirror/state";
 import { oneDark } from "@codemirror/theme-one-dark";
 import { EditorView, highlightActiveLine, highlightActiveLineGutter, keymap, lineNumbers } from "@codemirror/view";
@@ -21,6 +23,13 @@ import { jsonCompletion } from "./json-completion.js";
 const rustCompletion = ifNotIn(["LineComment", "BlockComment", "String", "RawString", "Char"],
   completeFromList("as async await break const continue crate dyn else enum extern false fn for if impl in let loop match mod move mut pub ref return self Self static struct super trait true type unsafe use where while"
     .split(" ").map(label => ({ label, type: "keyword" }))));
+const kotlinLanguage = StreamLanguage.define(kotlin);
+const javaLanguage = StreamLanguage.define(java);
+const kotlinCompletion = completeFromList(Object.entries({
+  keyword: "class data enum fun import interface object override package private return sealed suspend val var when",
+  function: "Button Column Image LazyColumn Log Row Spacer Surface Text mutableStateOf remember setContent",
+  type: "Composable Modifier Preview",
+}).flatMap(([type, words]) => words.split(" ").map(label => ({ label, type }))));
 
 const workerURL = new URL("javascript-worker.js", document.currentScript.src);
 let worker;
@@ -115,9 +124,9 @@ function createCodeEditor({ parent, language, content, position, onChange, getPa
 
   const isCpp = language === "cpp";
   const support = { js: javascript, ts: () => javascript({ typescript: true }), css, html, htm: html,
-    cpp, json, py: python, rs: rust }[language]?.() ?? [];
+    cpp, json, py: python, rs: rust, xml, kt: () => kotlinLanguage, java: () => javaLanguage }[language]?.() ?? [];
   const source = { js: readProjectJavaScript && completeJavaScript, cpp: isCpp && arduinoCompletion(getArduinoHeaders),
-    json: language === "json" && jsonCompletion(getPath), rs: rustCompletion }[language];
+    json: language === "json" && jsonCompletion(getPath), rs: rustCompletion, kt: kotlinCompletion }[language];
   const completion = autocompletion(source ? { override: [source] } : {});
   const view = new EditorView({
     parent,

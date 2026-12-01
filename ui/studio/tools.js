@@ -159,7 +159,11 @@ window.BlackHoleTools = (({ invoke }) => {
   return {
     get busy() { return busy; },
     get isOpen() { return dialog.open; },
-    language(extension) { return supported.has(extension) && !disabledLanguages.has(extension) ? extension : null; },
+    language(extension) {
+      if (extension === "kts") extension = "kt";
+      if (extension === "java") return extension;
+      return supported.has(extension) && !disabledLanguages.has(extension) ? extension : null;
+    },
     reportPythonError(stderr) {
       const module = stderr.match(/^ModuleNotFoundError: No module named ['"]([A-Za-z_]\w*)['"]/m)?.[1];
       if (!module) return;

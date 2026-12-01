@@ -778,6 +778,7 @@ async function refreshWebPreview(request) {
 }
 
 function configureStudio() {
+  androidStudio.showFile(currentFile);
   const isWeb = WEB_EXTENSIONS.has(currentFile.ext);
   const isArduino = ARDUINO_EXTENSIONS.has(currentFile.ext);
   const isArduinoProject = isArduino && !currentFile.external;
@@ -987,6 +988,7 @@ function mountStudio(doc) {
 
 function showStudio() {
   drawer.hidden = false;
+  androidStudio.showFile(currentFile);
   updateWorkspaceVisibility();
   if (WEB_EXTENSIONS.has(currentFile?.ext)) scheduleWebPreview();
   const target = currentArduinoTarget();
@@ -999,6 +1001,7 @@ function closeDrawer() {
   stopWebPreview();
   hideAutocomplete();
   drawer.hidden = true;
+  androidStudio.showFile(null);
   updateWorkspaceVisibility();
 }
 
@@ -1117,6 +1120,10 @@ async function compileArduino(doc, { upload = false, simulation = false } = {}) 
 async function runCurrentCode() {
   const doc = activeDocument();
   if (!doc) return;
+  if (drawer.classList.contains("is-android")) {
+    await androidStudio.run();
+    return;
+  }
   if (WEB_EXTENSIONS.has(currentFile.ext)) {
     clearTimeout(previewTimer);
     // Explicit refresh also resets the state of a page whose source is unchanged.
@@ -1202,6 +1209,7 @@ async function persistDocument(doc, root) {
   else await invoke("save_file", { vaultPath: root, relPath: doc.file.path, content });
   doc.saved = text;
   updateTabDirtyState(doc);
+  androidStudio.saved(doc.file, root);
   if (!doc.file.external) gitPanel.refreshSoon();
   return true;
 }
@@ -1669,7 +1677,7 @@ document.getElementById("btn-new-arduino").onclick = () => {
 
 async function switchFolder(newPath) {
   if (newPath === vaultPath) return true;
-  if (fileOperation || graphLinkPending || gitPanel.busy || pythonRunning || arduinoCompiling || ArduinoSchematic.isSaving) {
+  if (fileOperation || graphLinkPending || gitPanel.busy || pythonRunning || arduinoCompiling || ArduinoSchematic.isSaving || androidStudio.busy) {
     alert("Attends la fin de l’opération en cours avant de changer de dossier.");
     return false;
   }
@@ -1690,6 +1698,7 @@ async function switchFolder(newPath) {
     openDocuments.clear();
     renderOpenTabs();
     vaultPath = newPath;
+    androidStudio.workspaceChanged();
     workspaceFolders = [...new Set([...workspaceFolders, newPath])];
     localStorage.setItem("sbbh_workspace_folders", JSON.stringify(workspaceFolders));
     localStorage.setItem("sbbh_vault_path", vaultPath);
@@ -1711,7 +1720,10 @@ async function chooseFolder() {
   choosingFolder = folderAdd.disabled = folderButton.disabled = true;
   try {
     const path = await invoke("choose_vault_folder");
-    if (path && await switchFolder(path)) setWorkspaceView("files");
+    if (path && await switchFolder(path)) {
+      setWorkspaceView("files");
+      return true;
+    }
   } catch (error) {
     alert(String(error));
   } finally {
@@ -1720,6 +1732,28 @@ async function chooseFolder() {
 }
 
 folderButton.onclick = folderAdd.onclick = chooseFolder;
+
+const androidStudio = createAndroidStudio({
+  invoke, Channel, drawer, getRoot: () => vaultPath,
+  save: () => currentFile ? saveCurrentFile(true) : true,
+  async openProject(inspect, activate) {
+    let project = vaultPath && await inspect(vaultPath);
+    if (!project) {
+      if (!await chooseFolder()) return null;
+      project = await inspect(vaultPath);
+      if (!project) throw new Error("Choisis un dossier qui contient settings.gradle.kts ou settings.gradle.");
+    }
+    activate(project);
+    const sources = filesList.filter(file => androidStudio.available(file));
+    const file = androidStudio.available(currentFile) ? currentFile
+      : sources.find(file => /(?:^|\/)MainActivity\.(?:kt|java)$/.test(file.path))
+        ?? sources.find(file => file.ext === "kt" || file.ext === "java")
+        ?? sources[0];
+    if (file) await openFileInStudio(file);
+    else throw new Error("Aucun fichier Kotlin, Java ou XML trouvé dans ce projet.");
+    return project;
+  },
+});
 
 let choosingFile = false;
 

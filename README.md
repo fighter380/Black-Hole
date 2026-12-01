@@ -18,6 +18,17 @@
 
 Les fichiers de `ui/editor/` sont générés depuis `editor/`. Après une modification dans `editor/`, lance `npm run build:editor`.
 
+## Développer une app Android
+
+1. Installe un JDK compatible avec ton projet et, via le SDK Manager d’Android Studio, **Android SDK Platform-Tools** ainsi que la plateforme demandée dans `compileSdk`. Pour l’exemple Compose, utilise Android SDK 34 et un JDK 17 ou 21. Black Hole détecte le SDK et le JDK usuels. Tu peux aussi indiquer leurs dossiers dans **Réglages**.
+2. Ouvre **Projet Android** dans la barre latérale et sélectionne le dossier qui contient `settings.gradle.kts` ou `settings.gradle` et le Gradle Wrapper. Pour le premier essai, sélectionne [examples/android-compose](examples/android-compose) et ouvre `MainActivity.kt`.
+3. Démarre un émulateur via Android Studio ou branche un téléphone avec le débogage USB activé. Actualise les appareils, sélectionne le tien et clique sur **Lancer**. Tu peux cliquer et glisser sur l’image. **Logcat** montre les dernières lignes du processus lancé. Avec **Compiler sans appareil**, le chemin de l’APK s’affiche dans **Compilation**.
+4. Après le premier déploiement, coche **À la sauvegarde**, modifie le texte dans `MainActivity.kt` et sauvegarde. Black Hole relance Gradle et redéploie l’APK. L’app Android redémarre après chaque déploiement réussi. Un échec de compilation laisse la dernière version installée.
+
+Pour Komikku, ouvre la racine du clone et utilise le module `app` et la variante `debug`. Black Hole prend l’APK universel si la variante produit aussi des APK par architecture. Les builds exécutent les scripts du projet avec ton compte local. Lance uniquement des projets auxquels tu fais confiance. Le premier build Gradle peut télécharger des dépendances.
+
+[Installer les outils Android](https://developer.android.com/studio/install) · [Connecter un appareil Android avec ADB](https://developer.android.com/tools/adb)
+
 ## Tester sur ton PC
 
 ```powershell

@@ -7,6 +7,7 @@
   <link rel="stylesheet" href="graph/black-hole-map.css" />
   <link rel="stylesheet" href="shell/app.css" />
   <link rel="stylesheet" href="shell/workbench.css" />
+  <link rel="stylesheet" href="studio/android.css" />
 </head>
 <body>
   <div id="map-root" class="view-content"></div>
@@ -17,6 +18,9 @@
     <button id="view-git" class="lab-rail-button" type="button" aria-label="Git" title="Git" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="6" cy="4.5" r="2.5"/><circle cx="6" cy="19" r="2.5"/><circle cx="18" cy="6" r="2.5"/><path d="M6 7v9.5m0-3c7 0 12-1 12-5"/></svg><span id="git-rail-count" hidden></span></button>
     <button id="open-tools" class="lab-rail-button" type="button" aria-label="Outils et installations" title="Outils et installations">
       <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="m14 6 4 4 3-3a5 5 0 0 1-6 6l-8 8-3-3 8-8a5 5 0 0 1 6-6z"/></svg>
+    </button>
+    <button id="open-android" class="lab-rail-button" type="button" aria-label="Projet Android" title="Projet Android" aria-pressed="false">
+      <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="7" y="3" width="10" height="18" rx="2"/><path d="M10 17h4"/></svg>
     </button>
     <button id="open-sync" class="lab-rail-button" type="button" aria-label="Synchronisation" title="Synchronisation">
       <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M6.2 17H5a3.5 3.5 0 0 1-.4-7 6 6 0 0 1 11.7-1.4A4.4 4.4 0 0 1 19 17h-1.2m-8.3-1L12 13.5l2.5 2.5M12 14v6"/></svg>
@@ -143,6 +147,30 @@
         <div id="ac-popup" class="lab-ac-popup" hidden></div>
       </div>
       <div id="web-editor-host" class="lab-editor-host" hidden></div>
+      <section id="android-panel" aria-label="Aperçu Android" hidden>
+        <header class="lab-android-actions">
+          <label for="android-device">Android</label>
+          <select id="android-device" class="lab-control" aria-label="Appareil Android"></select>
+          <button id="android-refresh" class="lab-btn" type="button" title="Actualiser les appareils" aria-label="Actualiser les appareils">↻</button>
+          <button id="android-run" class="lab-btn lab-btn-run" type="button">Compiler</button>
+          <button id="android-settings" class="lab-btn" type="button">Réglages</button>
+        </header>
+        <div class="lab-android-status">
+          <span id="android-status" role="status"></span>
+          <label><input id="android-auto" type="checkbox" /> À la sauvegarde</label>
+        </div>
+        <div id="android-screen">
+          <p id="android-placeholder">Démarre un émulateur ou connecte ton téléphone avec le débogage USB.</p>
+          <img id="android-image" alt="Écran de l’appareil Android" draggable="false" hidden />
+        </div>
+        <section class="lab-android-console" aria-label="Logs Android">
+          <nav class="lab-android-actions" aria-label="Sorties Android">
+            <button id="android-build-tab" class="lab-btn" type="button" aria-pressed="true">Compilation</button>
+            <button id="android-log-tab" class="lab-btn" type="button" aria-pressed="false">Logcat</button>
+          </nav>
+          <pre id="android-output" tabindex="0" aria-label="Sortie Android"></pre>
+        </section>
+      </section>
       <section id="web-preview" class="lab-web-preview" aria-label="Aperçu du site" hidden>
         <div class="lab-console-header">
           <span>Aperçu en direct</span>
@@ -263,6 +291,8 @@
       <div class="lab-tool-row"><strong>TypeScript · .ts</strong><button class="lab-btn" type="button" data-language="ts" aria-pressed="false">Activer</button></div>
       <div class="lab-tool-row"><strong>JSON · .json</strong><button class="lab-btn" type="button" data-language="json" aria-pressed="false">Activer</button></div>
       <div class="lab-tool-row"><strong>Rust · .rs</strong><button class="lab-btn" type="button" data-language="rs" aria-pressed="false">Activer</button></div>
+      <div class="lab-tool-row"><strong>Kotlin · .kt</strong><button class="lab-btn" type="button" data-language="kt" aria-pressed="false">Activer</button></div>
+      <div class="lab-tool-row"><strong>XML · .xml</strong><button class="lab-btn" type="button" data-language="xml" aria-pressed="false">Activer</button></div>
     </section>
     <section data-tool-section="python" hidden>
       <label for="tools-python-bin">Interpréteur Python</label>
@@ -276,6 +306,19 @@
       </form>
     </section>
     <footer><p id="tools-status" role="status"></p><pre id="tools-log" hidden></pre></footer>
+  </dialog>
+  <dialog id="android-config" class="lab-new-dialog lab-tools-dialog" aria-labelledby="android-config-title">
+    <header><h2 id="android-config-title">Projet Android</h2></header>
+    <form method="dialog" class="lab-android-config-form">
+      <label>Module Gradle <input id="android-module" class="lab-control" required /></label>
+      <label>Variante <input id="android-variant" class="lab-control" required /></label>
+      <label>Dossier du SDK Android <input id="android-sdk" class="lab-control" placeholder="Détection automatique" /></label>
+      <label>Dossier du JDK <input id="android-jdk" class="lab-control" placeholder="Détection automatique" /></label>
+      <footer>
+        <button class="lab-btn" type="submit" value="cancel" formnovalidate>Annuler</button>
+        <button class="lab-btn lab-btn-run" type="submit" value="save">Appliquer</button>
+      </footer>
+    </form>
   </dialog>
   <aside id="python-package-notice" class="lab-tools-toast" aria-label="Dépendance Python" hidden>
     <p id="python-package-message" role="status"></p>
@@ -396,6 +439,7 @@
   <script src="arduino/arduino-components.js"></script>
   <script src="arduino/arduino-schematic.js"></script>
   <script src="studio/tools.js"></script>
+  <script src="studio/android.js"></script>
   <script src="studio/windows-defaults.js"></script>
   <script src="editor/cloud-sync.js"></script>
   <script src="shell/app.js"></script>

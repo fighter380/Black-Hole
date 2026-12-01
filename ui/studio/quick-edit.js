@@ -7,7 +7,7 @@ const status = byId("status");
 const saveButton = byId("save-file");
 const languageNames = {
   py: "Python", js: "JavaScript", ts: "TypeScript", json: "JSON",
-  html: "HTML", css: "CSS", cpp: "C++", rs: "Rust", txt: "Texte",
+  html: "HTML", css: "CSS", cpp: "C++", rs: "Rust", kt: "Kotlin", java: "Java", xml: "XML", txt: "Texte",
 };
 let file;
 let editor;
@@ -94,7 +94,7 @@ async function init() {
 
   const ext = file.name.match(/\.(\w+)$/)?.[1].toLowerCase();
   const language = ["ino", "c", "cc", "cxx", "h", "hpp"].includes(ext) ? "cpp"
-    : ext === "htm" ? "html" : Object.hasOwn(languageNames, ext) ? ext : "txt";
+    : ext === "htm" ? "html" : ext === "kts" ? "kt" : Object.hasOwn(languageNames, ext) ? ext : "txt";
   const raw = file.text;
   bom = raw.startsWith("\uFEFF") ? "\uFEFF" : "";
   lineEnding = raw.match(/\r\n|\n|\r/)?.[0] ?? "\n";

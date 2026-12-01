@@ -8,7 +8,7 @@ mod studio;
 mod updates;
 mod workspace;
 
-use studio::{arduino, python, serial, tools};
+use studio::{android, arduino, python, serial, tools};
 use workspace::{external_files, oauth, source_control, sync, vault};
 
 fn command_without_console(program: impl AsRef<OsStr>) -> Command {
@@ -34,6 +34,7 @@ fn main() {
         .plugin(tauri_plugin_updater::Builder::new().build())
         .plugin(tauri_plugin_dialog::init())
         .manage(python::RunningProcess::default())
+        .manage(android::AndroidBuild::default())
         .manage(serial::SerialMonitor::default())
         .manage(updates::DownloadedUpdate::default())
         .manage(external_files::ExternalFiles::default())
@@ -89,6 +90,12 @@ fn main() {
             tools::install_tool,
             tools::install_python_package,
             python::stop_python,
+            android::android_project,
+            android::android_devices,
+            android::android_build,
+            android::android_capture,
+            android::android_touch,
+            android::android_logs,
             arduino::create_arduino_project,
             arduino::compile_arduino,
             arduino::upload_arduino,

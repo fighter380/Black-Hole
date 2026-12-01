@@ -192,7 +192,7 @@ pub(crate) fn get_default_vault() -> String {
 
 const EDITABLE_EXTENSIONS: &[&str] = &[
     "md", "py", "lua", "sh", "js", "ts", "rs", "txt", "html", "htm", "css", "ino", "cpp", "h",
-    "hpp", "c", "json",
+    "hpp", "c", "json", "kt", "kts", "java", "xml", "gradle", "properties",
 ];
 const GRAPH_LINKS_FILE: &str = ".sbbh-links.json";
 #[derive(Clone, Default, Serialize, serde::Deserialize)]
@@ -245,12 +245,22 @@ mod tests {
     }
 }
 
-fn vault_entries(root: &Path) -> impl Iterator<Item = DirEntry> {
+fn vault_entries(root: &Path) -> impl Iterator<Item = DirEntry> + '_ {
+    let gradle = root.join("settings.gradle.kts").is_file() || root.join("settings.gradle").is_file();
     WalkDir::new(root)
         .into_iter()
-        .filter_entry(|entry| {
+        .filter_entry(move |entry| {
             let name = entry.file_name().to_string_lossy();
+            if entry.depth() == 0 {
+                return true;
+            }
+            let generated = gradle && entry.file_type().is_dir() && name == "build"
+                && entry.path().parent().is_some_and(|parent| {
+                    parent == root || parent.join("build.gradle.kts").is_file()
+                        || parent.join("build.gradle").is_file()
+                });
             !name.starts_with('.')
+                && !generated
                 && !matches!(
                     name.as_ref(),
                     "__pycache__" | "node_modules" | "venv" | "target"
