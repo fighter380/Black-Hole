@@ -27,6 +27,10 @@ Les fichiers de `ui/editor/` sont générés depuis `editor/`. Après une modifi
 
 Pour Komikku, ouvre la racine du clone et utilise le module `app` et la variante `debug`. Black Hole prend l’APK universel si la variante produit aussi des APK par architecture. Les builds exécutent les scripts du projet avec ton compte local. Lance uniquement des projets auxquels tu fais confiance. Le premier build Gradle peut télécharger des dépendances.
 
+Pour un aperçu local, installe [Android CLI](https://developer.android.com/tools/agents/android-cli/download) avec la commande `android preview` disponible. Si Black Hole ne trouve pas la commande, indique le chemin de son exécutable dans **Réglages** du panneau Android. Clique sur **Aperçu Compose → Détecter**, puis sélectionne une fonction `@Preview`. **À la sauvegarde** recompile le code nécessaire et actualise l’image. Ce rendu statique utilise le module et la variante Gradle sélectionnés et fonctionne sans téléphone, émulateur ni fenêtre Android Studio.
+
+Au premier rendu, Android CLI télécharge ses outils Compose. La progression du téléchargement s’affiche dans le panneau Android.
+
 [Installer les outils Android](https://developer.android.com/studio/install) · [Connecter un appareil Android avec ADB](https://developer.android.com/tools/adb)
 
 ## Tester sur ton PC

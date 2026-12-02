@@ -1,6 +1,6 @@
 use crate::command_without_console;
 use serde::{Deserialize, Serialize};
-use std::io::{BufRead, BufReader};
+use std::io::{BufRead, BufReader, Read};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::sync::{Arc, Mutex};
@@ -197,6 +197,136 @@ fn java_home(jdk: Option<&str>) -> Option<PathBuf> {
         })
 }
 
+#[derive(Serialize)]
+pub struct ComposePreview {
+    names: Vec<String>,
+    image: Option<String>,
+}
+
+#[tauri::command]
+pub async fn android_compose_preview(
+    project_path: String,
+    module: String,
+    variant: String,
+    sdk: Option<String>,
+    jdk: Option<String>,
+    cli: Option<String>,
+    preview: Option<String>,
+    progress: Channel<String>,
+    state: tauri::State<'_, AndroidBuild>,
+) -> Result<ComposePreview, String> {
+    use base64::{engine::general_purpose::STANDARD, Engine};
+    let lock = Arc::clone(&state.0);
+    tauri::async_runtime::spawn_blocking(move || {
+        let _build = lock.try_lock().map_err(|_| "Une compilation Android est déjà en cours.")?;
+        let root = project_root(&project_path)?;
+        let (_, target) = gradle_module(&root, &module)?;
+        if !valid_gradle_variant(&variant) {
+            return Err("Indique une variante Gradle valide dans Réglages.".into());
+        }
+        let target = format!("{target}@{variant}");
+        let binary = cli.map(PathBuf::from).or_else(|| {
+            let installed = dirs::home_dir()?.join(".android/bin").join(executable("android-cli"));
+            installed.is_file().then_some(installed)
+        }).unwrap_or_else(|| PathBuf::from(executable("android")));
+        let mut command = command_without_console(binary);
+        command.current_dir(&root).arg("--no-metrics");
+        if let Some(home) = java_home(jdk.as_deref()) {
+            command.env("JAVA_HOME", home);
+        }
+        if let Some(path) = sdk_path(sdk.as_deref())? {
+            command.arg("--sdk").arg(&path).env("ANDROID_HOME", &path).env("ANDROID_SDK_ROOT", path);
+        }
+        let temporary = tempfile::tempdir().map_err(|error| error.to_string())?;
+        command.arg("preview");
+        let filename = temporary.path().join("preview.png");
+        if let Some(name) = preview.as_deref() {
+            command.args(["render", &target, "--fqn", name, "--output"]).arg(&filename);
+        } else {
+            command.args(["list", &target, "--all"]);
+        }
+        let mut child = command.stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped())
+            .spawn().map_err(|error| {
+            format!("Android CLI indisponible. Installe l’outil officiel ou indique le chemin vers android.exe dans Réglages. {error}")
+        })?;
+        let mut stderr = child.stderr.take().expect("piped stderr");
+        let output = thread::scope(|threads| {
+            threads.spawn(|| {
+                let mut bytes = [0; 4096];
+                while let Ok(size) = stderr.read(&mut bytes) {
+                    if size == 0 { break; }
+                    let _ = progress.send(String::from_utf8_lossy(&bytes[..size]).into_owned());
+                }
+            });
+            child.wait_with_output()
+        }).map_err(|error| error.to_string())?;
+        let stdout = String::from_utf8_lossy(&output.stdout);
+        if !output.status.success() {
+            let details = stdout.trim();
+            return Err(if details.is_empty() {
+                format!("Android CLI a quitté avec le statut {}.", output.status)
+            } else {
+                let start = details.char_indices().rev().nth(23_999).map_or(0, |(index, _)| index);
+                details[start..].to_owned()
+            });
+        }
+        if preview.is_none() {
+            let mut names: Vec<_> = stdout.lines().map(str::trim).filter(|line| {
+                line.contains('.') && line.bytes().all(|c| c.is_ascii_alphanumeric() || matches!(c, b'_' | b'.' | b'$'))
+            }).map(str::to_owned).collect();
+            names.sort();
+            names.dedup();
+            return Ok(ComposePreview { names, image: None });
+        }
+        let png = if filename.is_file() {
+            filename
+        } else {
+            let mut images: Vec<_> = WalkDir::new(temporary.path())
+                .max_depth(3)
+                .into_iter()
+                .filter_map(Result::ok)
+                .filter(|entry| entry.file_type().is_file() && entry.path().extension().is_some_and(|ext| ext == "png"))
+                .map(|entry| entry.into_path())
+                .collect();
+            images.sort();
+            images.into_iter().next().ok_or("Android CLI n’a généré aucune image d’aperçu.")?
+        };
+        if fs::metadata(&png).map_err(|error| error.to_string())?.len() > 8 * 1024 * 1024 {
+            return Err("L’image d’aperçu dépasse 8 Mio.".into());
+        }
+        let bytes = fs::read(png).map_err(|error| error.to_string())?;
+        if !bytes.starts_with(b"\x89PNG\r\n\x1a\n") {
+            return Err("L’image d’aperçu est invalide.".into());
+        }
+        Ok(ComposePreview { names: Vec::new(), image: Some(STANDARD.encode(bytes)) })
+    }).await.map_err(|error| error.to_string())?
+}
+
+fn gradle_module(root: &Path, module: &str) -> Result<(PathBuf, String), String> {
+    let module = module.trim_start_matches(':');
+    let valid_segment = |segment: &str| {
+        !segment.is_empty()
+            && segment
+                .bytes()
+                .all(|c| c.is_ascii_alphanumeric() || c == b'_' || c == b'-')
+    };
+    if !module.split(':').all(valid_segment) {
+        return Err("Indique un module Gradle valide, par exemple app.".into());
+    }
+    let path = module
+        .split(':')
+        .fold(root.to_path_buf(), |path, part| path.join(part));
+    Ok((path, format!(":{module}")))
+}
+
+fn valid_gradle_variant(variant: &str) -> bool {
+    variant
+        .as_bytes()
+        .first()
+        .is_some_and(u8::is_ascii_alphabetic)
+        && variant.bytes().all(|c| c.is_ascii_alphanumeric())
+}
+
 #[tauri::command]
 pub fn android_project(project_path: String) -> Option<AndroidProject> {
     let root = project_root(&project_path).ok()?;
@@ -251,26 +381,13 @@ pub async fn android_build(
             .try_lock()
             .map_err(|_| "Une compilation Android est déjà en cours.")?;
         let root = project_root(&project_path)?;
-        let module = module.trim_start_matches(':');
-        let valid_segment = |segment: &str| {
-            !segment.is_empty()
-                && segment
-                    .bytes()
-                    .all(|c| c.is_ascii_alphanumeric() || c == b'_' || c == b'-')
-        };
-        if !module.split(':').all(valid_segment)
-            || variant.is_empty()
-            || !variant.as_bytes()[0].is_ascii_alphabetic()
-            || !variant.bytes().all(|c| c.is_ascii_alphanumeric())
-        {
+        let (module_dir, module) = gradle_module(&root, &module)?;
+        if !valid_gradle_variant(&variant) {
             return Err(
                 "Indique un module Gradle (ex. app) et une variante (ex. debug ou standardDebug)."
                     .into(),
             );
         }
-        let module_dir = module
-            .split(':')
-            .fold(root.clone(), |path, part| path.join(part));
         let wrapper = wrapper_jar(&root);
         if !wrapper.is_file() {
             return Err("Gradle Wrapper introuvable (gradle/wrapper/gradle-wrapper.jar).".into());
@@ -292,7 +409,7 @@ pub async fn android_build(
         }
         let mut task_variant = variant.clone();
         task_variant[..1].make_ascii_uppercase();
-        let task = format!(":{module}:assemble{task_variant}");
+        let task = format!("{module}:assemble{task_variant}");
         let _ = output.send(format!("Gradle · {task}"));
         let mut child = command
             .current_dir(&root)

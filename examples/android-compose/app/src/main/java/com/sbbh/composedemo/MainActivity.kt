@@ -21,6 +21,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 
 class MainActivity : ComponentActivity() {
@@ -31,6 +32,7 @@ class MainActivity : ComponentActivity() {
     }
 }
 
+@Preview(name = "Téléphone", widthDp = 360, heightDp = 700, showBackground = true)
 @Composable
 private fun PreviewScreen() {
     var taps by rememberSaveable { mutableIntStateOf(0) }

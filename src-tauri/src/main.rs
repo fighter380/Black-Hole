@@ -93,6 +93,7 @@ fn main() {
             android::android_project,
             android::android_devices,
             android::android_build,
+            android::android_compose_preview,
             android::android_capture,
             android::android_touch,
             android::android_logs,

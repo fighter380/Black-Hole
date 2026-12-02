@@ -12,7 +12,7 @@
   background: #17181d;
 }
 
-#android-panel[hidden], #android-screen [hidden] { display: none; }
+#android-panel[hidden], #android-panel [hidden] { display: none; }
 
 .lab-android-actions, .lab-android-status {
   display: flex;
@@ -39,7 +39,7 @@
 }
 
 #android-placeholder { max-width: 280px; text-align: center; color: var(--text-muted); }
-#android-image {
+#android-image, #android-compose-image {
   display: block;
   min-width: 0;
   min-height: 0;
@@ -48,6 +48,10 @@
   width: auto;
   height: auto;
   border-radius: 6px;
+  user-select: none;
+}
+
+#android-image {
   cursor: pointer;
   touch-action: none;
   user-select: none;
@@ -60,7 +64,7 @@
   border-top: 1px solid var(--background-modifier-border);
 }
 
-.lab-android-console button[aria-pressed="true"] { border-color: #8269c2; background: #352c4e; }
+#android-panel button[aria-pressed="true"] { border-color: #8269c2; background: #352c4e; }
 #android-output {
   flex: 1;
   min-height: 0;

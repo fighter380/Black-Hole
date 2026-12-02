@@ -149,10 +149,13 @@
       <div id="web-editor-host" class="lab-editor-host" hidden></div>
       <section id="android-panel" aria-label="Aperçu Android" hidden>
         <header class="lab-android-actions">
-          <label for="android-device">Android</label>
+          <button id="android-mode" class="lab-btn" type="button" aria-pressed="false">Aperçu Compose</button>
           <select id="android-device" class="lab-control" aria-label="Appareil Android"></select>
           <button id="android-refresh" class="lab-btn" type="button" title="Actualiser les appareils" aria-label="Actualiser les appareils">↻</button>
           <button id="android-run" class="lab-btn lab-btn-run" type="button">Compiler</button>
+          <select id="android-compose-selection" class="lab-control" aria-label="Composant à afficher" hidden></select>
+          <button id="android-compose-list" class="lab-btn" type="button" hidden>Détecter</button>
+          <button id="android-compose-render" class="lab-btn lab-btn-run" type="button" hidden>Afficher</button>
           <button id="android-settings" class="lab-btn" type="button">Réglages</button>
         </header>
         <div class="lab-android-status">
@@ -162,6 +165,7 @@
         <div id="android-screen">
           <p id="android-placeholder">Démarre un émulateur ou connecte ton téléphone avec le débogage USB.</p>
           <img id="android-image" alt="Écran de l’appareil Android" draggable="false" hidden />
+          <img id="android-compose-image" alt="Rendu de l’interface Compose" hidden />
         </div>
         <section class="lab-android-console" aria-label="Logs Android">
           <nav class="lab-android-actions" aria-label="Sorties Android">
@@ -314,6 +318,7 @@
       <label>Variante <input id="android-variant" class="lab-control" required /></label>
       <label>Dossier du SDK Android <input id="android-sdk" class="lab-control" placeholder="Détection automatique" /></label>
       <label>Dossier du JDK <input id="android-jdk" class="lab-control" placeholder="Détection automatique" /></label>
+      <label>Exécutable Android CLI <input id="android-cli" class="lab-control" placeholder="android dans le PATH, ou chemin complet" /></label>
       <footer>
         <button class="lab-btn" type="submit" value="cancel" formnovalidate>Annuler</button>
         <button class="lab-btn lab-btn-run" type="submit" value="save">Appliquer</button>

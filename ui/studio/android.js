@@ -16,7 +16,13 @@ window.createAndroidStudio = ({ invoke, Channel, drawer, getRoot, save, openProj
   const buildTab = el("android-build-tab");
   const logTab = el("android-log-tab");
   const sourceTypes = new Set(["kt", "kts", "java", "xml", "gradle", "properties"]);
-  const configFields = ["module", "variant", "sdk", "jdk"];
+  const configFields = ["module", "variant", "sdk", "jdk", "cli"];
+  const mode = el("android-mode");
+  const selection = el("android-compose-selection");
+  const detect = el("android-compose-list");
+  const render = el("android-compose-render");
+  const composeImage = el("android-compose-image");
+  let compose = false;
   let project = null;
   let config;
   let shown = false;
@@ -33,6 +39,7 @@ window.createAndroidStudio = ({ invoke, Channel, drawer, getRoot, save, openProj
   let frameUrl;
   let outputTab = "build";
   let buildText = "";
+  let outputFrame = 0;
   let logText = "";
   let applicationId;
   let touchStart;
@@ -66,7 +73,11 @@ window.createAndroidStudio = ({ invoke, Channel, drawer, getRoot, save, openProj
 
   function appendLine(line) {
     buildText = (buildText + line + "\n").slice(-120_000);
-    if (outputTab === "build") writeOutput(buildText);
+    if (outputTab !== "build" || outputFrame) return;
+    outputFrame = requestAnimationFrame(() => {
+      outputFrame = 0;
+      if (outputTab === "build") writeOutput(buildText);
+    });
   }
 
   function resetFrame() {
@@ -76,26 +87,30 @@ window.createAndroidStudio = ({ invoke, Channel, drawer, getRoot, save, openProj
     touchStart = undefined;
     image.hidden = true;
     image.removeAttribute("src");
-    placeholder.hidden = false;
-    placeholder.textContent = "Démarre un émulateur ou connecte ton téléphone avec le débogage USB.";
+    placeholder.hidden = compose && composeImage.hasAttribute("src");
+    placeholder.textContent = compose ? "Détecte les fonctions @Preview du projet."
+      : "Démarre un émulateur ou connecte ton téléphone avec le débogage USB.";
   }
 
   function updateButtons() {
     run.textContent = serial() ? "Lancer" : "Compiler";
     run.disabled = busy || discovering || !project?.wrapper;
-    auto.disabled = !successful || !serial();
+    auto.disabled = compose ? !selection.value : !successful || !serial();
     devices.disabled = refresh.disabled = el("android-settings").disabled = busy || discovering;
-    auto.title = successful ? "" : "Lance d’abord l’application sur l’appareil sélectionné.";
-    logTab.disabled = !applicationId || !serial();
+    auto.title = compose || successful ? "" : "Lance d’abord l’application sur l’appareil sélectionné.";
+    logTab.disabled = compose || !applicationId || !serial();
+    mode.disabled = busy || discovering;
+    detect.disabled = selection.disabled = busy;
+    render.disabled = busy || !selection.value;
   }
 
   function schedulePreview(delay = 900) {
     clearTimeout(previewTimer);
-    if (!previewPending && visible() && serial()) previewTimer = setTimeout(preview, delay);
+    if (!compose && !previewPending && visible() && serial()) previewTimer = setTimeout(preview, delay);
   }
 
   async function preview() {
-    if (!visible() || !serial() || previewPending) return;
+    if (compose || !visible() || !serial() || previewPending) return;
     previewPending = true;
     const generation = previewGeneration;
     const args = { serial: serial(), sdk: sdk() };
@@ -214,11 +229,83 @@ window.createAndroidStudio = ({ invoke, Channel, drawer, getRoot, save, openProj
     }
   }
 
+  function setCompose(active) {
+    compose = active;
+    auto.checked = queued = false;
+    clearTimeout(buildTimer);
+    mode.setAttribute("aria-pressed", String(compose));
+    for (const control of [devices, refresh, run]) control.hidden = compose;
+    for (const control of [selection, detect, render]) control.hidden = !compose;
+    composeImage.hidden = !compose || !composeImage.hasAttribute("src");
+    selectTab("build");
+    resetFrame();
+    updateButtons();
+    status.textContent = compose ? "Rendu local des fonctions @Preview." : `${config.module} · ${config.variant}`;
+    schedulePreview(0);
+  }
+
+  async function renderCompose(list = false, manual = true) {
+    const previous = selection.value;
+    if (!compose || busy || (!list && !previous)) return;
+    clearTimeout(buildTimer);
+    queued = false;
+    busy = true;
+    updateButtons();
+    try {
+      if (manual) {
+        savingForBuild = true;
+        try {
+          if (!await save()) return;
+        } finally {
+          savingForBuild = false;
+        }
+      }
+      const request = { projectPath: getRoot(), module: config.module, variant: config.variant, sdk: sdk(),
+        jdk: config.jdk || null, cli: config.cli || null };
+      buildText = "";
+      selectTab("build");
+      const progress = new Channel();
+      progress.onmessage = data => {
+        for (const line of data.split(/[\r\n]+/).map(line => line.trim()).filter(Boolean)) {
+          if (line.startsWith("Downloading ")) status.textContent = line;
+          else appendLine(line);
+        }
+      };
+      request.progress = progress;
+      if (list) {
+        status.textContent = "Recherche des aperçus Compose…";
+        const { names } = await invoke("android_compose_preview", { ...request, preview: null });
+        selection.replaceChildren(...names.map(name => new Option(name, name)));
+        if (names.includes(previous)) selection.value = previous;
+        if (!names.length) {
+          status.textContent = "Aucune fonction @Preview détectée dans ce module.";
+          return;
+        }
+      }
+      status.textContent = "Rendu Compose en cours…";
+      const { image: png } = await invoke("android_compose_preview", { ...request, preview: selection.value });
+      composeImage.src = `data:image/png;base64,${png}`;
+      composeImage.hidden = false;
+      placeholder.hidden = true;
+      status.textContent = "Aperçu Compose actualisé.";
+    } catch (error) {
+      selectTab("build");
+      appendLine(String(error));
+      status.textContent = "Aperçu Compose indisponible · voir la sortie.";
+    } finally {
+      busy = false;
+      updateButtons();
+      if (queued && auto.checked && shown) scheduleBuild();
+    }
+  }
+
   function scheduleBuild() {
     clearTimeout(buildTimer);
     if (busy) queued = true;
     else buildTimer = setTimeout(() => {
-      if (shown && auto.checked && serial()) build(false);
+      if (!shown || !auto.checked) return;
+      if (compose) renderCompose(false, false);
+      else if (serial()) build(false);
     }, 850);
   }
 
@@ -236,6 +323,9 @@ window.createAndroidStudio = ({ invoke, Channel, drawer, getRoot, save, openProj
     clearTimeout(buildTimer);
     project = null;
     shown = false;
+    composeImage.removeAttribute("src");
+    selection.replaceChildren();
+    if (compose) setCompose(false);
     buildText = logText = "";
     devices.replaceChildren(new Option("Compiler sans appareil", ""));
     deviceChanged();
@@ -258,12 +348,12 @@ window.createAndroidStudio = ({ invoke, Channel, drawer, getRoot, save, openProj
         candidate => {
           project = candidate;
           shown = true;
-          config = { module: "app", variant: "debug", sdk: "", jdk: "" };
+          config = { module: "app", variant: "debug", sdk: "", jdk: "", cli: "" };
           try { Object.assign(config, JSON.parse(localStorage.getItem(key()) || "{}")); } catch {}
           updateButtons();
         },
       );
-      if (project) refreshDevices();
+      if (project && !compose) refreshDevices();
     } catch (error) {
       shown = false;
       showFile(null);
@@ -275,6 +365,10 @@ window.createAndroidStudio = ({ invoke, Channel, drawer, getRoot, save, openProj
   devices.onchange = deviceChanged;
   refresh.onclick = refreshDevices;
   run.onclick = () => build(true);
+  mode.onclick = () => setCompose(!compose);
+  detect.onclick = () => renderCompose(true);
+  render.onclick = () => renderCompose();
+  selection.onchange = () => renderCompose();
   buildTab.onclick = () => selectTab("build");
   logTab.onclick = () => selectTab("logs");
   el("android-settings").onclick = () => {
@@ -288,6 +382,13 @@ window.createAndroidStudio = ({ invoke, Channel, drawer, getRoot, save, openProj
     if (!next.module || !next.variant) return;
     config = next;
     localStorage.setItem(key(), JSON.stringify(config));
+    composeImage.removeAttribute("src");
+    composeImage.hidden = true;
+    selection.replaceChildren();
+    if (compose) {
+      setCompose(true);
+      return;
+    }
     deviceChanged();
     refreshDevices();
   });
@@ -326,7 +427,7 @@ window.createAndroidStudio = ({ invoke, Channel, drawer, getRoot, save, openProj
     available,
     showFile,
     workspaceChanged,
-    run: () => build(true),
+    run: () => compose ? renderCompose() : build(true),
     get busy() { return busy; },
     saved(file, root) {
       if (!savingForBuild && shown && auto.checked && root === getRoot() && available(file)) scheduleBuild();
