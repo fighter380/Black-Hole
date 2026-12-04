@@ -2027,13 +2027,11 @@ document.addEventListener("black-hole-vault-change", () => cloudSync.request());
   workspaceFolders = [...new Set([vaultPath, ...workspaceFolders])];
   localStorage.setItem("sbbh_workspace_folders", JSON.stringify(workspaceFolders));
   updateFolderPicker();
-  splash?.progress(30);
   await reloadVault().catch(error => alert(String(error)));
-  splash?.progress(76);
   if (workspaceView === "graph") await ensureGraph();
   splash?.finish();
 })().catch(error => {
-  window.BlackHoleSplash?.finish();
+  window.BlackHoleSplash?.finish({ skipMinimum: true });
   alert(String(error));
 });
 

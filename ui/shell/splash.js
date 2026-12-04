@@ -8,6 +8,7 @@
   const progressFill = splash.querySelector(".startup-splash__fill");
   const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)");
   const scenePlaybackRate = 0.6;
+  const minimumSplashTime = 17_000;
 
   let scene;
   let sceneRequested = false;
@@ -17,7 +18,9 @@
   let elapsedTime = 0;
   let needsResize = true;
   let lastDpr;
-  let bootStarted = false;
+  let bootStartedAt;
+  let progressTimer;
+  let workspaceReady = false;
   let leaving = false;
   let disposed = false;
 
@@ -118,6 +121,7 @@
   function cleanUp() {
     if (disposed) return;
     disposed = true;
+    clearInterval(progressTimer);
     releaseScene();
     observer.disconnect();
     document.removeEventListener("visibilitychange", syncMotion);
@@ -130,7 +134,7 @@
 
   function onLoad() {
     // A shell script that failed before boot must never leave the app covered.
-    if (!bootStarted) cleanUp();
+    if (bootStartedAt === undefined) cleanUp();
   }
 
   function progress(value) {
@@ -138,9 +142,22 @@
     progressFill.style.transform = "scaleX(" + value / 100 + ")";
   }
 
-  function finish() {
+  function updateProgress() {
+    const elapsed = performance.now() - bootStartedAt;
+    if (elapsed < minimumSplashTime) {
+      progress(Math.floor(94 * elapsed / minimumSplashTime));
+      return;
+    }
+
+    clearInterval(progressTimer);
+    if (workspaceReady) leave();
+    else progress(94);
+  }
+
+  function leave() {
     if (leaving || disposed) return;
     leaving = true;
+    clearInterval(progressTimer);
     progress(100);
     if (document.hidden || typeof splash.animate !== "function") {
       cleanUp();
@@ -165,12 +182,15 @@
   splash.hidden = false;
   window.BlackHoleSplash = {
     begin() {
-      bootStarted = true;
-      progress(10);
+      bootStartedAt = performance.now();
+      progressTimer = setInterval(updateProgress, 150);
     },
     get isOpen() { return !leaving; },
-    progress,
-    finish,
+    finish({ skipMinimum = false } = {}) {
+      workspaceReady = true;
+      if (skipMinimum) leave();
+      else updateProgress();
+    },
   };
   syncMotion();
 })();
