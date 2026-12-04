@@ -6,7 +6,7 @@
   place-items: center;
   overflow: hidden;
   padding: 16px;
-  background: #080709;
+  background: #070709;
   color: #fff4e7;
   text-align: center;
 }
@@ -29,58 +29,11 @@
   margin-bottom: clamp(4px, 2vh, 18px);
 }
 
-.startup-splash__canvas,
-.startup-splash__fallback {
+.startup-splash__canvas {
   position: absolute;
   inset: 0;
   width: 100%;
   height: 100%;
-}
-
-.startup-splash__canvas {
-  visibility: hidden;
-}
-
-.startup-splash[data-renderer="webgl2"] .startup-splash__canvas {
-  visibility: visible;
-}
-
-.startup-splash[data-renderer="webgl2"] .startup-splash__fallback {
-  visibility: hidden;
-}
-
-.startup-splash__fallback {
-  background:
-    radial-gradient(ellipse at center, #5c2d1f58 0%, #301a1670 18%, transparent 58%);
-}
-
-.startup-splash__fallback::before,
-.startup-splash__fallback::after {
-  position: absolute;
-  top: 50%;
-  left: 50%;
-  content: "";
-}
-
-.startup-splash__fallback::before {
-  width: 22%;
-  aspect-ratio: 1;
-  border: 1px solid #e6a674;
-  border-top-color: #ffe4bf;
-  border-radius: 50%;
-  background: #000;
-  box-shadow: 0 0 14px #b6674366;
-  transform: translate(-50%, -50%);
-}
-
-.startup-splash__fallback::after {
-  width: 62%;
-  height: 5.5%;
-  top: 54%;
-  background:
-    radial-gradient(ellipse at 42% 52%, #ffddb6 0%, #de9869 18%, #994c3266 45%, transparent 72%);
-  mask-image: radial-gradient(ellipse at center, #000 48%, transparent 71%);
-  transform: translate(-50%, -50%) rotate(-12deg);
 }
 
 .startup-splash h1 {

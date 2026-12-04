@@ -27,23 +27,27 @@ async function includeLib(name) {
 
 await includeLib("lib.es2022.full.d.ts");
 
-const result = await build({
+const commonBuild = {
   absWorkingDir: root,
+  outdir: "ui/editor",
+  bundle: true,
+  platform: "browser",
+  target: "es2022",
+  minify: true,
+  legalComments: "eof",
+  metafile: true,
+};
+
+const editorBuild = build({
+  ...commonBuild,
   entryPoints: {
     "web-editor": "editor/studio/web-editor.js",
     "javascript-worker": "editor/web/javascript-worker.js",
     "arduino-worker": "editor/arduino/arduino-worker.js",
     "cloud-sync": "editor/cloud/sync.js",
   },
-  outdir: "ui/editor",
-  bundle: true,
   format: "iife",
-  platform: "browser",
-  target: "es2022",
   define: { __BLACK_HOLE_DEFAULT_CLOUD__: JSON.stringify(cloudConfig) },
-  minify: true,
-  legalComments: "eof",
-  metafile: true,
   external: ["path"], // Used only by the VFS package's unused Node filesystem adapter.
   plugins: [{
     name: "offline-typescript-libraries",
@@ -58,10 +62,18 @@ const result = await build({
   }],
 });
 
+const startupBuild = build({
+  ...commonBuild,
+  entryPoints: { "startup-scene": "editor/studio/startup-scene.js" },
+  format: "esm",
+});
+
 const dependencies = new Set();
-for (const source of Object.keys(result.metafile.inputs)) {
-  const match = source.match(/^node_modules\/((?:@[^/]+\/)?[^/]+)\//);
-  if (match) dependencies.add(match[1]);
+for (const result of await Promise.all([editorBuild, startupBuild])) {
+  for (const source of Object.keys(result.metafile.inputs)) {
+    const match = source.match(/^node_modules\/((?:@[^/]+\/)?[^/]+)\//);
+    if (match) dependencies.add(match[1]);
+  }
 }
 const licenses = [];
 for (const name of [...dependencies].sort()) {
