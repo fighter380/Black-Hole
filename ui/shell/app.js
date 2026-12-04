@@ -435,6 +435,7 @@ let previewTimer = null;
 let previewRequest = 0;
 let savedLabelTimer = null;
 let activeView = null;
+let graphInitialization;
 let modalCallback = null;
 let userPaused3D = localStorage.getItem("sbbh_eco_paused") === "1";
 let liteMode = localStorage.getItem("sbbh_lite_mode") === "1";
@@ -502,6 +503,11 @@ const gitPanel = createGitPanel((path, prefix) => {
   return Boolean(file);
 }, () => !fileOperation);
 let codeMirrorEditor = null;
+const largeFileView = document.getElementById("large-file-view");
+const largeFileText = document.getElementById("large-file-text");
+const largeFileStatus = document.getElementById("large-file-status");
+const largeFilePrev = document.getElementById("large-file-prev");
+const largeFileNext = document.getElementById("large-file-next");
 
 function activeDocument() {
   return openDocuments.get(currentFile?.path);
@@ -517,7 +523,7 @@ function hasUnsavedDocuments() {
 
 function trackEditorContent(text) {
   const doc = activeDocument();
-  if (!doc || text === doc.text) return;
+  if (!doc || doc.page || text === doc.text) return;
   const wasDirty = isDirty(doc);
   doc.text = text;
   ArduinoSchematic.sourceChanged();
@@ -618,7 +624,11 @@ function setWorkspaceView(view) {
   localStorage.setItem("sbbh_workspace_view", view);
   if (view === "graph") {
     closeDrawer();
-    activeView?.map?.resize();
+    ensureGraph().then(() => {
+      if (workspaceView !== "graph") return;
+      refreshVaultGraph(savedGraphLinks);
+      activeView.map?.resize();
+    }).catch(error => alert(String(error)));
   } else if (activeDocument()) {
     showStudio();
   } else {
@@ -631,7 +641,8 @@ function activeEditorContent() {
 }
 
 function focusActiveEditor() {
-  if (codeMirrorEditor) codeMirrorEditor.focus();
+  if (activeDocument()?.page) largeFileText.focus();
+  else if (codeMirrorEditor) codeMirrorEditor.focus();
   else editor.focus();
 }
 
@@ -660,7 +671,7 @@ function findArduinoSketch(filePath) {
 }
 
 function currentArduinoTarget() {
-  if (drawer.hidden || currentFile?.external || !ARDUINO_EXTENSIONS.has(currentFile?.ext)) return null;
+  if (drawer.hidden || activeDocument()?.page || currentFile?.external || !ARDUINO_EXTENSIONS.has(currentFile?.ext)) return null;
   const sketchPath = findArduinoSketch(currentFile.path);
   return sketchPath === null ? null : { vaultPath, sketchPath };
 }
@@ -778,12 +789,13 @@ async function refreshWebPreview(request) {
 }
 
 function configureStudio() {
-  androidStudio.showFile(currentFile);
-  const isWeb = WEB_EXTENSIONS.has(currentFile.ext);
-  const isArduino = ARDUINO_EXTENSIONS.has(currentFile.ext);
+  const paged = Boolean(activeDocument()?.page);
+  androidStudio.showFile(paged ? null : currentFile);
+  const isWeb = !paged && WEB_EXTENSIONS.has(currentFile.ext);
+  const isArduino = !paged && ARDUINO_EXTENSIONS.has(currentFile.ext);
   const isArduinoProject = isArduino && !currentFile.external;
   const extensionEditor = BlackHoleTools.language(currentFile.ext);
-  const isPython = currentFile.ext === "py" || currentFile.ext === "md";
+  const isPython = !paged && ["py", "md"].includes(currentFile.ext);
   drawer.classList.toggle("is-web", isWeb);
   drawer.classList.toggle("is-arduino", isArduinoProject);
   webTabs.hidden = !isWeb;
@@ -792,12 +804,13 @@ function configureStudio() {
   arduinoMore.hidden = !isArduinoProject;
   if (arduinoMore.hidden) arduinoMore.open = false;
   btnArduinoUpload.hidden = !isArduinoProject;
-  btnSave.hidden = isArduinoProject;
+  btnSave.hidden = paged || isArduinoProject;
   btnDelete.hidden = isArduinoProject || Boolean(currentFile.external);
   arduinoTools.hidden = !isArduinoProject;
   if (ArduinoSchematic.isOpen && !ArduinoSchematic.matches(currentArduinoTarget())) ArduinoSchematic.hide();
-  editorHost.hidden = isWeb || isArduino || Boolean(extensionEditor);
-  codeMirrorEditorHost.hidden = !isWeb && !isArduino && !extensionEditor;
+  editorHost.hidden = paged || isWeb || isArduino || Boolean(extensionEditor);
+  codeMirrorEditorHost.hidden = paged || (!isWeb && !isArduino && !extensionEditor);
+  largeFileView.hidden = !paged;
   if (isArduinoProject) {
     arduinoTools.append(studioConsole);
     setArduinoConsoleOpen(arduinoConsoleOpen);
@@ -917,11 +930,13 @@ async function openFileInStudio(fileObj) {
     let doc = openDocuments.get(fileObj.path);
     if (!doc) {
       if (fileObj.external) return;
-      const content = await invoke("read_file", { vaultPath: root, relPath: fileObj.path });
+      const page = await invoke("read_editor_page", { vaultPath: root, relPath: fileObj.path });
       if (request !== fileOpenRequest || root !== vaultPath) return;
+      const content = page.paged ? "" : page.text;
       const text = content.replace(/\r\n?/g, "\n");
       const lineEnding = content.match(/\r\n|\n|\r/)?.[0] ?? "\n";
       doc = { file: fileObj, text, saved: text, lineEnding, position: null, console: null };
+      if (page.paged) Object.assign(doc, { page, pageOffsets: [0], pageIndex: 0 });
       openDocuments.set(fileObj.path, doc);
     }
     drawer.hidden = false;
@@ -939,6 +954,46 @@ async function openFileInStudio(fileObj) {
     if (request === fileOpenRequest) alert("Erreur lecture fichier : " + err);
   }
 }
+
+function showLargeFilePage(doc) {
+  largeFileText.value = doc.page.text;
+  largeFileText.setSelectionRange(0, 0);
+  largeFileText.scrollTop = largeFileText.scrollLeft = 0;
+  largeFilePrev.disabled = doc.pageIndex === 0;
+  largeFileNext.disabled = doc.page.next === null;
+  const end = doc.page.next ?? doc.page.total;
+  largeFileStatus.textContent = `Lecture seule · page ${doc.pageIndex + 1} · ${Math.floor(end * 100 / Math.max(doc.page.total, 1))} %`;
+}
+
+async function moveLargeFilePage(direction) {
+  const doc = activeDocument();
+  if (!doc?.page || doc.loadingPage) return;
+  const index = doc.pageIndex + direction;
+  const offset = direction < 0 ? doc.pageOffsets[index] : doc.page.next;
+  if (offset == null) return;
+  doc.loadingPage = true;
+  largeFilePrev.disabled = largeFileNext.disabled = true;
+  try {
+    const page = await invoke("read_editor_page", { vaultPath, relPath: doc.file.path, offset });
+    if (page.total !== doc.page.total || page.modified !== doc.page.modified) {
+      throw new Error("Le fichier a changé. Ferme l’onglet puis rouvre-le pour reprendre la lecture.");
+    }
+    doc.pageOffsets[index] = offset;
+    doc.pageIndex = index;
+    doc.page = page;
+    if (activeDocument() === doc) showLargeFilePage(doc);
+  } catch (error) {
+    if (activeDocument() === doc) {
+      showLargeFilePage(doc);
+      largeFileStatus.textContent = String(error);
+    }
+  } finally {
+    doc.loadingPage = false;
+  }
+}
+
+largeFilePrev.onclick = () => moveLargeFilePage(-1);
+largeFileNext.onclick = () => moveLargeFilePage(1);
 
 function mountStudio(doc) {
   const previous = activeDocument();
@@ -961,6 +1016,10 @@ function mountStudio(doc) {
   drawerPath.textContent = currentFile.external?.display_path ?? currentFile.path;
   drawerBadge.textContent = currentFile.ext.toUpperCase();
   configureStudio();
+  if (doc.page) {
+    showLargeFilePage(doc);
+    return;
+  }
   const isWeb = WEB_EXTENSIONS.has(currentFile.ext);
   const extensionEditor = BlackHoleTools.language(currentFile.ext);
   if (isWeb || extensionEditor || ARDUINO_EXTENSIONS.has(currentFile.ext)) {
@@ -988,9 +1047,10 @@ function mountStudio(doc) {
 
 function showStudio() {
   drawer.hidden = false;
-  androidStudio.showFile(currentFile);
+  const paged = Boolean(activeDocument()?.page);
+  androidStudio.showFile(paged ? null : currentFile);
   updateWorkspaceVisibility();
-  if (WEB_EXTENSIONS.has(currentFile?.ext)) scheduleWebPreview();
+  if (!paged && WEB_EXTENSIONS.has(currentFile?.ext)) scheduleWebPreview();
   const target = currentArduinoTarget();
   if (target && !ArduinoSchematic.matches(target) && !ArduinoSchematic.hasUnsavedChanges) openArduinoSchematic(target);
 }
@@ -1119,7 +1179,7 @@ async function compileArduino(doc, { upload = false, simulation = false } = {}) 
 
 async function runCurrentCode() {
   const doc = activeDocument();
-  if (!doc) return;
+  if (!doc || doc.page) return;
   if (drawer.classList.contains("is-android")) {
     await androidStudio.run();
     return;
@@ -1216,7 +1276,7 @@ async function persistDocument(doc, root) {
 
 async function saveCurrentFile(silent = false) {
   const doc = activeDocument();
-  if (!doc || fileOperation) return false;
+  if (!doc || doc.page || fileOperation) return false;
   const file = doc.file;
   const root = vaultPath;
   trackEditorContent(activeEditorContent());
@@ -1431,10 +1491,12 @@ function applyVault(entries, links, folders) {
     _meta: e,
   }));
   vaultFolders = folders;
+  if (entries.length > 1500 && workspaceView === "graph" && !activeView) setWorkspaceView("files");
   updateExplorer();
-  refreshVaultGraph(links);
+  savedGraphLinks = links;
+  if (workspaceView === "graph") refreshVaultGraph(links);
   gitPanel.refreshSoon();
-  if (!drawer.hidden && WEB_EXTENSIONS.has(currentFile?.ext)) {
+  if (!drawer.hidden && !activeDocument()?.page && WEB_EXTENSIONS.has(currentFile?.ext)) {
     codeMirrorEditor?.invalidateProject();
     updateWebTabs();
     scheduleWebPreview();
@@ -1481,8 +1543,10 @@ function refreshVaultGraph(links) {
     if (resolvedLinksMap[source]) delete resolvedLinksMap[source][target];
     if (resolvedLinksMap[target]) delete resolvedLinksMap[target][source];
   }
-  vaultEmitter.trigger("create");
-  if (activeView) activeView.refresh();
+  if (workspaceView === "graph" && activeView) {
+    vaultEmitter.trigger("create");
+    activeView.refresh();
+  }
 }
 
 /* ============================================================
@@ -1698,6 +1762,7 @@ async function switchFolder(newPath) {
     openDocuments.clear();
     renderOpenTabs();
     vaultPath = newPath;
+    if (entries.length > 1500) setWorkspaceView("files");
     androidStudio.workspaceChanged();
     workspaceFolders = [...new Set([...workspaceFolders, newPath])];
     localStorage.setItem("sbbh_workspace_folders", JSON.stringify(workspaceFolders));
@@ -1905,7 +1970,7 @@ document.addEventListener("black-hole-language-change", () => {
 });
 
 window.addEventListener("keydown", (e) => {
-  if (e.defaultPrevented || !document.getElementById("lab-modal").hidden || colorDialog.open || newMenu.open || BlackHoleTools.isOpen
+  if (e.defaultPrevented || window.BlackHoleSplash?.isOpen || !document.getElementById("lab-modal").hidden || colorDialog.open || newMenu.open || BlackHoleTools.isOpen
       || document.getElementById("updates-dialog").open || document.getElementById("sync-dialog").open) return;
   if (e.key === "F2" && !drawer.hidden) {
     e.preventDefault();
@@ -1950,6 +2015,8 @@ const cloudSync = BlackHoleSync.start({
 document.addEventListener("black-hole-vault-change", () => cloudSync.request());
 
 (async function boot() {
+  const splash = window.BlackHoleSplash;
+  splash?.begin();
   updateWorkspaceVisibility();
   measureCharWidth();
 
@@ -1960,8 +2027,27 @@ document.addEventListener("black-hole-vault-change", () => cloudSync.request());
   workspaceFolders = [...new Set([vaultPath, ...workspaceFolders])];
   localStorage.setItem("sbbh_workspace_folders", JSON.stringify(workspaceFolders));
   updateFolderPicker();
+  splash?.progress(30);
   await reloadVault().catch(error => alert(String(error)));
+  splash?.progress(76);
+  if (workspaceView === "graph") await ensureGraph();
+  splash?.finish();
+})().catch(error => {
+  window.BlackHoleSplash?.finish();
+  alert(String(error));
+});
 
+function ensureGraph() {
+  if (!graphInitialization) {
+    graphInitialization = initializeGraph().catch(error => {
+      graphInitialization = undefined;
+      throw error;
+    });
+  }
+  return graphInitialization;
+}
+
+async function initializeGraph() {
   let mainSource = await fetch("./graph/black-hole-map.js").then((r) => r.text());
 
   // Optimisations RAM & GPU en mémoire (sans toucher à main.js sur disque) :
@@ -2022,4 +2108,4 @@ document.addEventListener("black-hole-vault-change", () => cloudSync.request());
 
   syncMapMotion();
   window.addEventListener("resize", () => activeView.onResize());
-})();
+}

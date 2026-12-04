@@ -3,6 +3,7 @@
 (() => {
   const order = new Intl.Collator("fr", { numeric: true, sensitivity: "base" });
   const noFolders = [];
+  const fileBatchSize = 200;
 
   function createBranch() {
     return { folders: new Map(), files: [] };
@@ -37,6 +38,7 @@
     let previousFolderPaths;
     let previousVaultPath;
     let previousSelectedPath;
+    let activePath;
 
     function makeRow(tag, name, depth) {
       const row = doc.createElement(tag);
@@ -64,23 +66,33 @@
         summary.title = path;
         const children = doc.createElement("div");
         children.className = "lab-tree-children";
-        renderBranch(subfolders, children, path + "/", depth + 1, expanded);
+        let rendered = false;
+        const showChildren = () => {
+          if (rendered) return;
+          rendered = true;
+          renderBranch(subfolders, children, path + "/", depth + 1, expanded);
+        };
+        if (folder.open) showChildren();
         folder.append(summary, children);
         folders.set(path, folder);
         folder.addEventListener("toggle", () => {
           if (folders.get(path) !== folder) return;
-          if (folder.open) expanded.add(path);
+          if (folder.open) {
+            expanded.add(path);
+            showChildren();
+          }
           else expanded.delete(path);
         });
         target.append(folder);
       }
 
       branch.files.sort((a, b) => order.compare(a.name, b.name));
-      for (const { name, file } of branch.files) {
+      function appendFile(target, { name, file }) {
         const row = makeRow("button", name, depth);
         row.type = "button";
         row.classList.add("lab-tree-file");
         row.dataset.treePath = file.path;
+        if (file.path === activePath) row.setAttribute("aria-current", "true");
         row.title = file.path;
         if (file.ext) {
           const kind = doc.createElement("span");
@@ -93,12 +105,35 @@
         fileRows.set(file.path, row);
         target.append(row);
       }
+
+      const firstBatch = branch.files.slice(0, fileBatchSize);
+      for (const file of firstBatch) appendFile(target, file);
+      let renderedCount = firstBatch.length;
+      if (renderedCount < branch.files.length) {
+        const more = doc.createElement("button");
+        more.type = "button";
+        more.className = "lab-btn lab-tree-more";
+        more.textContent = "Afficher plus de fichiers";
+        more.addEventListener("click", () => {
+          const batch = doc.createDocumentFragment();
+          const end = Math.min(renderedCount + fileBatchSize, branch.files.length);
+          for (const file of branch.files.slice(renderedCount, end)) appendFile(batch, file);
+          more.before(batch);
+          renderedCount = end;
+          if (end === branch.files.length) {
+            if (doc.activeElement === more) more.previousElementSibling?.focus();
+            more.remove();
+          }
+        });
+        target.append(more);
+      }
     }
 
     function update(files, { vaultPath, selectedPath, folders: folderPaths = noFolders }) {
       const vaultChanged = vaultPath !== previousVaultPath;
       const shouldRender = vaultChanged || files !== previousFiles || folderPaths !== previousFolderPaths;
       if (!shouldRender && selectedPath === previousSelectedPath) return;
+      activePath = selectedPath;
 
       if (!expandedByVault.has(vaultPath)) expandedByVault.set(vaultPath, new Set());
       const expanded = expandedByVault.get(vaultPath);

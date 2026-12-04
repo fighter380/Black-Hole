@@ -7,9 +7,24 @@
   <link rel="stylesheet" href="graph/black-hole-map.css" />
   <link rel="stylesheet" href="shell/app.css" />
   <link rel="stylesheet" href="shell/workbench.css" />
+  <link rel="stylesheet" href="shell/splash.css" />
   <link rel="stylesheet" href="studio/android.css" />
 </head>
 <body>
+  <section id="startup-splash" class="startup-splash" aria-labelledby="startup-title" hidden>
+    <div class="startup-splash__content">
+      <div class="startup-splash__art" aria-hidden="true">
+        <div class="startup-splash__fallback"></div>
+        <canvas class="startup-splash__canvas" width="1" height="1"></canvas>
+      </div>
+      <h1 id="startup-title">Black Hole</h1>
+      <p id="startup-status" class="startup-splash__status">Ouverture de l’espace de travail</p>
+      <div class="startup-splash__progress" role="progressbar" aria-labelledby="startup-status" aria-valuenow="0">
+        <div class="startup-splash__fill"></div>
+      </div>
+    </div>
+  </section>
+  <script src="shell/splash.js"></script>
   <div id="map-root" class="view-content"></div>
 
   <nav class="lab-rail" aria-label="Navigation principale">
@@ -138,6 +153,14 @@
 
     <nav id="web-files" class="lab-web-files" aria-label="Fichiers du site" hidden></nav>
     <div class="lab-workspace">
+      <section id="large-file-view" aria-label="Lecture par pages" hidden>
+        <div class="lab-console-header">
+          <button id="large-file-prev" type="button" class="lab-btn">Précédent</button>
+          <button id="large-file-next" type="button" class="lab-btn">Suivant</button>
+          <span id="large-file-status" role="status"></span>
+        </div>
+        <textarea id="large-file-text" aria-label="Page du fichier en lecture seule" readonly spellcheck="false" wrap="off"></textarea>
+      </section>
       <div id="code-editor-host" class="lab-editor-host">
         <div id="editor-gutter" class="lab-gutter" aria-hidden="true">1</div>
         <div class="lab-editor-stage">

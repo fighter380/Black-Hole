@@ -154,6 +154,20 @@ html, body {
 }
 
 .lab-workspace > .lab-editor-host { grid-area: 1 / 1; }
+#large-file-view { grid-area: 1 / 1; display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+#large-file-view[hidden] { display: none; }
+.lab-tree-more { margin: 4px 8px; }
+#large-file-text {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  resize: none;
+  padding: 12px;
+  border: 0;
+  background: var(--background-primary);
+  color: var(--text-normal);
+  font: 13px/1.6 var(--font-monospace);
+}
 .lab-workspace > .lab-console { grid-area: 2 / 1; }
 .lab-drawer.is-web .lab-workspace {
   grid-template-columns: repeat(2, minmax(0, 1fr));

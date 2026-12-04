@@ -1,6 +1,6 @@
 use serde::{Deserialize, Serialize};
-use std::fs::{self, OpenOptions};
-use std::io::{self, Write};
+use std::fs::{self, File, OpenOptions};
+use std::io::{self, Read, Seek, SeekFrom, Write};
 use std::path::{Component, Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Mutex;
@@ -214,6 +214,29 @@ mod tests {
     use super::*;
 
     #[test]
+    fn editor_pages_preserve_utf8_across_boundaries() {
+        let temp = tempfile::tempdir().unwrap();
+        let path = temp.path().join("large.kt");
+        let content = format!(
+            "{}💜{}",
+            "a".repeat(PAGE_BYTES - 1),
+            "é".repeat(EDITOR_LIMIT as usize)
+        );
+        fs::write(&path, &content).unwrap();
+        let mut page = editor_page(&path, None).unwrap();
+        assert!(page.paged);
+        assert_eq!(page.next, Some((PAGE_BYTES - 1) as u64));
+        let mut restored = page.text;
+        while let Some(offset) = page.next {
+            page = editor_page(&path, Some(offset)).unwrap();
+            restored.push_str(&page.text);
+        }
+        assert_eq!(restored, content);
+        fs::write(&path, "petit fichier\r\n").unwrap();
+        assert!(!editor_page(&path, None).unwrap().paged);
+    }
+
+    #[test]
     fn graph_links_survive_a_new_vault_location() {
         let temp = tempfile::tempdir().unwrap();
         let vault = temp.path().join("vault");
@@ -278,7 +301,13 @@ fn vault_relative_path(root: &Path, path: &Path) -> Result<String, String> {
 }
 
 #[tauri::command]
-pub(crate) fn scan_vault(vault_path: String) -> Result<Vec<FileEntry>, String> {
+pub(crate) async fn scan_vault(vault_path: String) -> Result<Vec<FileEntry>, String> {
+    tauri::async_runtime::spawn_blocking(move || scan_entries(vault_path))
+        .await
+        .map_err(|error| error.to_string())?
+}
+
+fn scan_entries(vault_path: String) -> Result<Vec<FileEntry>, String> {
     let root = PathBuf::from(&vault_path);
     if !root.exists() {
         return Err(format!("Dossier introuvable : {}", vault_path));
@@ -322,8 +351,12 @@ pub(crate) fn scan_vault(vault_path: String) -> Result<Vec<FileEntry>, String> {
             .map(|d| d.as_millis() as u64)
             .unwrap_or(0);
 
-        let content = fs::read_to_string(path).unwrap_or_default();
-        let (headings, tags, links) = parse_content_metadata(&content, &ext);
+        let mut prefix = Vec::new();
+        let (headings, tags, links) =
+            match File::open(path).and_then(|file| file.take(64 * 1024).read_to_end(&mut prefix)) {
+                Ok(_) => parse_content_metadata(&String::from_utf8_lossy(&prefix), &ext),
+                Err(_) => Default::default(),
+            };
         let title = match ext.as_str() {
             "py" | "html" | "htm" | "css" | "js" | "ino" | "cpp" | "h" | "hpp" | "c" => {
                 format!("{basename}.{ext}")
@@ -348,7 +381,13 @@ pub(crate) fn scan_vault(vault_path: String) -> Result<Vec<FileEntry>, String> {
 }
 
 #[tauri::command]
-pub(crate) fn list_vault_folders(vault_path: String) -> Result<Vec<String>, String> {
+pub(crate) async fn list_vault_folders(vault_path: String) -> Result<Vec<String>, String> {
+    tauri::async_runtime::spawn_blocking(move || collect_folders(&vault_path))
+        .await
+        .map_err(|error| error.to_string())?
+}
+
+fn collect_folders(vault_path: &str) -> Result<Vec<String>, String> {
     let root = Path::new(&vault_path);
     if !root.is_dir() {
         return Err(format!("Dossier introuvable : {vault_path}"));
@@ -392,22 +431,127 @@ pub(crate) fn vault_file(vault_path: &str, rel_path: &str) -> Result<PathBuf, St
 }
 
 #[tauri::command]
-pub(crate) fn read_web_files(
+pub(crate) async fn read_web_files(
     vault_path: String,
     paths: Vec<String>,
 ) -> Result<Vec<String>, String> {
-    paths
-        .iter()
-        .map(|path| {
-            read_file(vault_path.clone(), path.clone()).map_err(|e| format!("{path} — {e}"))
-        })
-        .collect()
+    tauri::async_runtime::spawn_blocking(move || {
+        let mut remaining = 2 * 1024 * 1024;
+        let mut texts = Vec::new();
+        for path in paths {
+            let file = File::open(vault_file(&vault_path, &path)?)
+                .map_err(|error| format!("{path} — {error}"))?;
+            let mut bytes = Vec::new();
+            let size = file
+                .take(remaining + 1)
+                .read_to_end(&mut bytes)
+                .map_err(|error| format!("{path} — {error}"))? as u64;
+            if size > remaining {
+                return Err("Les sources de l’aperçu web dépassent 2 Mio.".into());
+            }
+            remaining -= size;
+            texts.push(String::from_utf8(bytes).map_err(|error| format!("{path} — {error}"))?);
+        }
+        Ok(texts)
+    })
+    .await
+    .map_err(|error| error.to_string())?
 }
 
 #[tauri::command]
 pub(crate) fn read_file(vault_path: String, rel_path: String) -> Result<String, String> {
     let full = vault_file(&vault_path, &rel_path)?;
     fs::read_to_string(full).map_err(|e| e.to_string())
+}
+
+const EDITOR_LIMIT: u64 = 512 * 1024;
+const PAGE_BYTES: usize = 64 * 1024;
+
+#[derive(Serialize)]
+pub(crate) struct EditorPage {
+    text: String,
+    total: u64,
+    next: Option<u64>,
+    paged: bool,
+    modified: Option<String>,
+}
+
+#[tauri::command]
+pub(crate) async fn read_editor_page(
+    vault_path: String,
+    rel_path: String,
+    offset: Option<u64>,
+) -> Result<EditorPage, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let path = vault_file(&vault_path, &rel_path)?;
+        editor_page(&path, offset).map_err(|error| error.to_string())
+    })
+    .await
+    .map_err(|error| error.to_string())?
+}
+
+fn editor_page(path: &Path, offset: Option<u64>) -> io::Result<EditorPage> {
+    let mut file = File::open(path)?;
+    let metadata = file.metadata()?;
+    let total = metadata.len();
+    let modified = metadata.modified().ok()
+        .and_then(|time| time.duration_since(UNIX_EPOCH).ok())
+        .map(|duration| duration.as_nanos().to_string());
+    if offset.is_none() && total <= EDITOR_LIMIT {
+        let mut bytes = Vec::new();
+        (&mut file).take(EDITOR_LIMIT + 1).read_to_end(&mut bytes)?;
+        let line_breaks = bytes
+            .iter()
+            .enumerate()
+            .filter(|&(index, &byte)| {
+                byte == b'\n' || (byte == b'\r' && bytes.get(index + 1) != Some(&b'\n'))
+            })
+            .count();
+        let long_line = bytes
+            .split(|&byte| matches!(byte, b'\r' | b'\n'))
+            .any(|line| line.len() > 16 * 1024);
+        if bytes.len() as u64 <= EDITOR_LIMIT && line_breaks <= 6_000 && !long_line {
+            let text = String::from_utf8(bytes)
+                .map_err(|error| io::Error::new(io::ErrorKind::InvalidData, error))?;
+            return Ok(EditorPage {
+                text,
+                total,
+                next: None,
+                paged: false,
+                modified,
+            });
+        }
+    }
+
+    let start = offset.unwrap_or(0);
+    if start > total {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidInput,
+            "Le fichier a changé. Rouvre-le pour reprendre la lecture.",
+        ));
+    }
+    file.seek(SeekFrom::Start(start))?;
+    let mut bytes = Vec::new();
+    file.take((PAGE_BYTES + 1) as u64).read_to_end(&mut bytes)?;
+    let mut end = bytes.len().min(PAGE_BYTES);
+    if bytes.len() > end {
+        while end > PAGE_BYTES - 4 && bytes[end] & 0b1100_0000 == 0b1000_0000 {
+            end -= 1;
+        }
+        if let Some(newline) = bytes[..end].iter().rposition(|&byte| byte == b'\n') {
+            if newline >= PAGE_BYTES / 2 {
+                end = newline + 1;
+            }
+        }
+    }
+    let position = start + end as u64;
+    Ok(EditorPage {
+        text: String::from_utf8_lossy(&bytes[..end]).into_owned(),
+        total,
+        next: (position < total && end > 0).then_some(position),
+        paged: true,
+        modified,
+    })
 }
 
 #[tauri::command]

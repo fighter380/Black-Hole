@@ -71,6 +71,7 @@ fn main() {
             vault::scan_vault,
             vault::list_vault_folders,
             vault::read_file,
+            vault::read_editor_page,
             vault::read_web_files,
             vault::save_file,
             vault::create_web_project,
