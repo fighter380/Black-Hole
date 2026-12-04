@@ -7,6 +7,7 @@
   const progressBar = splash.querySelector(".startup-splash__progress");
   const progressFill = splash.querySelector(".startup-splash__fill");
   const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)");
+  const scenePlaybackRate = 0.6;
 
   let scene;
   let sceneRequested = false;
@@ -69,7 +70,7 @@
       if (!reducedMotion.matches && lastFrameTime !== undefined) elapsedTime += now - lastFrameTime;
       lastFrameTime = now;
 
-      if (!scene.render(elapsedTime * 0.001)) {
+      if (!scene.render(elapsedTime * 0.001 * scenePlaybackRate)) {
         releaseScene();
         return;
       }

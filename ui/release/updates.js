@@ -98,14 +98,22 @@
   }
 
   function openStartupPanel() {
-    if (!dialog.open && document.querySelector("dialog[open], #lab-modal:not([hidden])")) {
+    startupPanelObserver.disconnect();
+    if (dialog.open) return;
+
+    const splash = document.querySelector("#startup-splash:not([hidden])");
+    if (splash) {
+      startupPanelObserver.observe(splash.parentElement, { childList: true });
+      return;
+    }
+
+    if (document.querySelector("dialog[open], #lab-modal:not([hidden])")) {
       for (const modal of document.querySelectorAll("dialog, #lab-modal")) {
         startupPanelObserver.observe(modal, { attributes: true, attributeFilter: ["open", "hidden"] });
       }
       return;
     }
-    startupPanelObserver.disconnect();
-    if (!dialog.open) dialog.showModal();
+    dialog.showModal();
   }
 
   async function checkUpdates(startup = false) {
