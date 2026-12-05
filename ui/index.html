@@ -8,6 +8,8 @@
   <link rel="stylesheet" href="shell/app.css" />
   <link rel="stylesheet" href="shell/workbench.css" />
   <link rel="stylesheet" href="shell/splash.css" />
+  <link rel="stylesheet" href="shell/motion.css" />
+  <link rel="stylesheet" href="shell/active-indicators.css" />
   <link rel="stylesheet" href="studio/android.css" />
 </head>
 <body>
@@ -48,7 +50,7 @@
     <div class="lab-search-wrap">
       <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="10.5" cy="10.5" r="6"/><path d="m15 15 5 5"/></svg><input id="lab-search" type="search" aria-label="Rechercher un code ou une note" title="Rechercher (Ctrl+K)" placeholder="Rechercher…" autocomplete="off" />
       <kbd aria-hidden="true">Ctrl+K</kbd>
-      <div id="lab-search-results" class="lab-search-results" hidden></div>
+      <div id="lab-search-results" class="lab-search-results" hidden inert></div>
     </div>
     <button id="btn-reload" class="lab-btn" type="button" title="Rescanner les fichiers" aria-label="Rescanner les fichiers">↻</button>
   </header>
@@ -69,10 +71,6 @@
         <button id="close-sidebar" class="lab-btn" type="button" aria-label="Masquer le panneau" title="Masquer le panneau">×</button>
       </div>
     </header>
-    <nav class="lab-sidebar-tabs" aria-label="Panneaux de l’explorateur">
-      <button id="sidebar-files" class="lab-btn" type="button" aria-pressed="true" aria-controls="vault-tree">Fichiers</button>
-      <button id="sidebar-git" class="lab-btn" type="button" aria-pressed="false" aria-controls="git-panel">Git</button>
-    </nav>
     <div id="vault-tree" class="lab-tree"></div>
     <section id="git-panel" class="lab-git-panel" aria-label="Gestion des versions Git" hidden>
       <div class="lab-git-header">
@@ -111,40 +109,22 @@
         <button id="drawer-path" class="lab-path" type="button" title="Double-clique pour renommer le fichier (F2)"></button>
       </div>
       <div class="lab-drawer-actions">
-        <div class="lab-serial-port-picker" id="arduino-port-picker" hidden>
-          <label for="arduino-port">Uno</label>
-          <select id="arduino-port" class="lab-control" aria-label="Port de la carte Arduino Uno"><option value="">Aucun port</option></select>
-        </div>
         <button id="btn-color" class="lab-btn lab-btn-color" type="button" title="Insérer ou modifier une couleur hexadécimale" hidden>Couleur</button>
         <button id="btn-run" class="lab-btn lab-btn-run" type="button" title="Exécuter Python / Tkinter (Ctrl+Entrée)">▶ Run</button>
+        <button id="android-run" class="lab-btn lab-btn-run" hidden type="button">Compiler</button>
         <button id="btn-arduino-upload" class="lab-btn" type="button" hidden>Téléverser</button>
-        <button id="schematic-simulate" type="button" class="lab-btn" title="Compiler et simuler le croquis" hidden>▶ Simuler</button>
-        <details id="schematic-add" class="lab-arduino-menu" hidden>
-          <summary class="lab-btn lab-btn-run">＋ Ajouter</summary>
-          <section class="lab-arduino-popup lab-parts-popup" aria-labelledby="schematic-catalog-title">
-            <h2 id="schematic-catalog-title">Ajouter un composant</h2>
-            <input id="schematic-search" class="lab-control" type="search" placeholder="Rechercher…" aria-label="Rechercher un composant" />
-            <div id="schematic-components"></div>
-            <p id="schematic-no-results" hidden>Aucun composant trouvé.</p>
-          </section>
-        </details>
-        <details id="arduino-more" class="lab-arduino-menu" hidden>
-          <summary class="lab-btn" aria-label="Autres actions Arduino" title="Autres actions Arduino">⋯</summary>
+        <button id="toggle-side-panel" class="lab-btn" type="button" aria-expanded="true" hidden>
+          <svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true" fill="none" stroke="currentColor">
+            <rect x="1.5" y="2.5" width="13" height="11" rx="1.5"/><path d="M10 3v10"/>
+          </svg>
+        </button>
+        <details id="file-actions" class="lab-arduino-menu">
+          <summary class="lab-btn" aria-label="Actions du fichier" title="Actions du fichier">⋯</summary>
           <div class="lab-arduino-popup lab-arduino-commands">
-            <button id="btn-arduino-schematic" class="lab-btn" type="button" aria-controls="arduino-schematic" aria-expanded="false">Afficher le schéma</button>
-            <button id="schematic-verify" type="button" class="lab-btn" hidden>Vérifier le câblage</button>
-            <button id="schematic-save" type="button" class="lab-btn" hidden>Enregistrer le schéma</button>
-            <button id="arduino-save-code" type="button" class="lab-btn">Enregistrer le code</button>
-            <button id="arduino-open-build" type="button" class="lab-btn">Sortie de compilation</button>
-            <button id="arduino-open-serial" type="button" class="lab-btn">Moniteur série</button>
-            <button id="arduino-refresh-ports" type="button" class="lab-btn">Actualiser les ports</button>
-            <button id="btn-arduino-cli" class="lab-btn" type="button">Configurer Arduino CLI</button>
-            <button id="arduino-delete-code" type="button" class="lab-btn lab-btn-danger">Supprimer le fichier</button>
+            <button id="btn-save" class="lab-btn" type="button" aria-keyshortcuts="Control+S Meta+S">Enregistrer <kbd>Ctrl+S</kbd></button>
+            <button id="btn-delete" class="lab-btn lab-btn-danger" type="button">Supprimer le fichier</button>
           </div>
         </details>
-        <button id="btn-save" class="lab-btn" type="button" title="Sauvegarder (Ctrl+S)">Sauver</button>
-        <button id="btn-delete" class="lab-btn lab-btn-danger" type="button" title="Supprimer ce fichier">✕</button>
-        <button id="btn-close-drawer" class="lab-btn" type="button">Fermer</button>
       </div>
     </div>
 
@@ -167,12 +147,12 @@
         <div id="ac-popup" class="lab-ac-popup" hidden></div>
       </div>
       <div id="web-editor-host" class="lab-editor-host" hidden></div>
+      <div id="editor-splitter" role="separator" aria-label="Taille du panneau latéral" aria-orientation="vertical" aria-valuemin="25" aria-valuemax="65" tabindex="0" hidden></div>
       <section id="android-panel" aria-label="Aperçu Android" hidden>
         <header class="lab-android-actions">
           <button id="android-mode" class="lab-btn" type="button" aria-pressed="false">Aperçu Compose</button>
           <select id="android-device" class="lab-control" aria-label="Appareil Android"></select>
           <button id="android-refresh" class="lab-btn" type="button" title="Actualiser les appareils" aria-label="Actualiser les appareils">↻</button>
-          <button id="android-run" class="lab-btn lab-btn-run" type="button">Compiler</button>
           <select id="android-compose-selection" class="lab-control" aria-label="Composant à afficher" hidden></select>
           <button id="android-compose-list" class="lab-btn" type="button" hidden>Détecter</button>
           <button id="android-compose-render" class="lab-btn lab-btn-run" type="button" hidden>Afficher</button>
@@ -187,13 +167,6 @@
           <img id="android-image" alt="Écran de l’appareil Android" draggable="false" hidden />
           <img id="android-compose-image" alt="Rendu de l’interface Compose" hidden />
         </div>
-        <section class="lab-android-console" aria-label="Logs Android">
-          <nav class="lab-android-actions" aria-label="Sorties Android">
-            <button id="android-build-tab" class="lab-btn" type="button" aria-pressed="true">Compilation</button>
-            <button id="android-log-tab" class="lab-btn" type="button" aria-pressed="false">Logcat</button>
-          </nav>
-          <pre id="android-output" tabindex="0" aria-label="Sortie Android"></pre>
-        </section>
       </section>
       <section id="web-preview" class="lab-web-preview" aria-label="Aperçu du site" hidden>
         <div class="lab-console-header">
@@ -203,6 +176,34 @@
         <iframe id="web-preview-frame" title="Aperçu du site" sandbox="allow-scripts" referrerpolicy="no-referrer" hidden></iframe>
       </section>
       <section id="arduino-tools" class="lab-arduino-tools" aria-label="Outils Arduino" hidden>
+        <header class="lab-side-header">
+        <div class="lab-serial-port-picker" id="arduino-port-picker" hidden>
+          <label for="arduino-port">Uno</label>
+          <select id="arduino-port" class="lab-control" aria-label="Port de la carte Arduino Uno"><option value="">Aucun port</option></select>
+        </div>
+        <button id="btn-arduino-schematic" class="lab-btn" type="button" aria-controls="arduino-schematic" aria-expanded="false" title="Afficher le schéma" aria-label="Afficher le schéma">Schéma</button>
+        <button id="schematic-simulate" type="button" class="lab-btn" title="Compiler et simuler le croquis" hidden>▶ Simuler</button>
+        <details id="schematic-add" class="lab-arduino-menu" hidden>
+          <summary class="lab-btn lab-btn-run">＋ Ajouter</summary>
+          <section class="lab-arduino-popup lab-parts-popup" aria-labelledby="schematic-catalog-title">
+            <h2 id="schematic-catalog-title">Ajouter un composant</h2>
+            <input id="schematic-search" class="lab-control" type="search" placeholder="Rechercher…" aria-label="Rechercher un composant" />
+            <div id="schematic-components"></div>
+            <p id="schematic-no-results" hidden>Aucun composant trouvé.</p>
+          </section>
+        </details>
+        <details id="arduino-more" class="lab-arduino-menu" hidden>
+          <summary class="lab-btn" aria-label="Autres actions Arduino" title="Autres actions Arduino">⋯</summary>
+          <div class="lab-arduino-popup lab-arduino-commands">
+            <button id="schematic-verify" type="button" class="lab-btn" hidden>Vérifier le câblage</button>
+            <button id="schematic-save" type="button" class="lab-btn" hidden>Enregistrer le schéma</button>
+            <button id="arduino-open-build" type="button" class="lab-btn">Sortie de compilation</button>
+            <button id="arduino-open-serial" type="button" class="lab-btn">Moniteur série</button>
+            <button id="arduino-refresh-ports" type="button" class="lab-btn">Actualiser les ports</button>
+            <button id="btn-arduino-cli" class="lab-btn" type="button">Configurer Arduino CLI</button>
+          </div>
+        </details>
+        </header>
         <section id="arduino-schematic" hidden class="lab-schematic" aria-label="Schéma électrique">
           <div class="lab-schematic-sheet">
             <svg id="schematic-canvas" viewBox="0 0 1000 580" tabindex="0" aria-label="Schéma électrique. Molette pour zoomer, glisser sur le fond pour déplacer la vue.">
@@ -231,6 +232,13 @@
           </footer>
           <ul id="schematic-diagnostics" class="lab-schematic-diagnostics" aria-label="Vérification du câblage" hidden></ul>
         </section>
+      </section>
+      <section id="android-console" class="lab-android-console" hidden aria-label="Logs Android">
+        <nav class="lab-android-actions" aria-label="Sorties Android">
+          <button id="android-build-tab" class="lab-btn" type="button" aria-pressed="true">Compilation</button>
+          <button id="android-log-tab" class="lab-btn" type="button" aria-pressed="false">Logcat</button>
+        </nav>
+        <pre id="android-output" tabindex="0" aria-label="Sortie Android"></pre>
       </section>
       <div id="studio-console" class="lab-console">
         <nav id="arduino-console-controls" class="lab-console-tabs lab-arduino-tabs" aria-label="Panneaux Arduino" hidden>
@@ -468,6 +476,7 @@
   <script src="studio/windows-defaults.js"></script>
   <script src="editor/cloud-sync.js"></script>
   <script src="shell/app.js"></script>
+  <script src="shell/active-indicators.js"></script>
   <script src="release/updates.js"></script>
 </body>
 </html>

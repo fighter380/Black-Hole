@@ -11,6 +11,7 @@ pub struct DownloadedUpdate(Mutex<Option<(Update, Vec<u8>)>>);
 pub struct InstalledRelease {
     version: String,
     notes: Option<&'static str>,
+    development_build: bool,
     windows_defaults_available: bool,
     auto_updates_available: bool,
 }
@@ -42,6 +43,7 @@ pub fn app_release_info(app: tauri::AppHandle) -> InstalledRelease {
     InstalledRelease {
         version: app.package_info().version.to_string(),
         notes: (!notes.is_empty()).then_some(notes),
+        development_build: cfg!(debug_assertions),
         windows_defaults_available: cfg!(windows),
         auto_updates_available: cfg!(all(windows, target_arch = "x86_64")),
     }

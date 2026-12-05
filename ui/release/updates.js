@@ -12,6 +12,7 @@
   const progress = el("updates-progress");
   const seenKey = "sbbh_last_seen_version";
   let localVersion;
+  let developmentBuild = false;
   let candidate;
   let downloadedVersion;
   let busy = false;
@@ -77,8 +78,9 @@
   }
 
   function renderHistory() {
+    const historyBefore = developmentBuild ? candidate : localVersion;
     const history = [...new Set([...versionNotes.keys(), ...publishedNotes.keys()])]
-      .filter(version => version.localeCompare(localVersion, undefined, { numeric: true }) < 0)
+      .filter(version => !historyBefore || version.localeCompare(historyBefore, undefined, { numeric: true }) < 0)
       .sort((a, b) => b.localeCompare(a, undefined, { numeric: true }));
     el("updates-history").replaceChildren(...history.map(version => {
       const release = document.createElement("section");
@@ -94,7 +96,8 @@
   function showState(state, message) {
     badge.dataset.updateState = state;
     status.textContent = message;
-    badge.setAttribute("aria-label", `Second Brain ${localVersion ?? ""}. ${message}`);
+    const build = developmentBuild ? "Black Hole · Compilation de test" : "Black Hole";
+    badge.setAttribute("aria-label", `${build} ${localVersion ?? ""}. ${message}`);
   }
 
   function openStartupPanel() {
@@ -116,10 +119,14 @@
     dialog.showModal();
   }
 
+  function installLabel() {
+    return developmentBuild ? "Installer la version publiée" : "Installer la mise à jour";
+  }
+
   async function checkUpdates(startup = false) {
     if (busy || !localVersion) return;
     if (!navigator.onLine) {
-      showState("error", "Hors ligne. La version installée reste disponible.");
+      showState("error", "Hors ligne. Impossible de vérifier les publications.");
       return;
     }
     busy = check.disabled = true;
@@ -137,11 +144,12 @@
         notes.hidden = false;
         renderHistory();
         install.hidden = false;
-        install.textContent = candidate === downloadedVersion ? "Installer et relancer" : "Installer la mise à jour";
-        showState("available", `Version ${candidate} disponible.`);
+        install.textContent = candidate === downloadedVersion ? "Installer et relancer" : installLabel();
+        showState("available", developmentBuild ? `Version publiée v${candidate} disponible.` : `Version ${candidate} disponible.`);
         if (startup) openStartupPanel();
       } else if (result.state === "current") {
-        showState("current", `Tu es à jour avec la version ${localVersion}.`);
+        showState("current", developmentBuild ? "Aucune version publiée plus récente que la version de base."
+          : `Tu es à jour avec la version ${localVersion}.`);
       } else {
         showState("error", "Le manifeste de mise à jour est indisponible sur GitHub Releases.");
       }
@@ -156,7 +164,7 @@
   el("updates-close").onclick = () => { if (!installing) dialog.close(); };
   dialog.addEventListener("cancel", event => { if (installing) event.preventDefault(); });
   dialog.addEventListener("close", () => {
-    if (localVersion) localStorage.setItem(seenKey, localVersion);
+    if (localVersion && !developmentBuild) localStorage.setItem(seenKey, localVersion);
   });
   check.onclick = () => checkUpdates();
   function readyToRestart() {
@@ -193,7 +201,7 @@
       if (!readyToRestart()) return;
       showState("checking", "Installation en cours. Black Hole va se relancer…");
       downloadedVersion = null;
-      install.textContent = "Installer la mise à jour";
+      install.textContent = installLabel();
       await invoke("install_app_update", { expectedVersion: candidate });
     } catch (error) {
       showState("error", `Installation impossible — ${error}`);
@@ -204,22 +212,34 @@
     }
   };
 
-  invoke("app_release_info").then(async ({ version, notes: installedNotes, windows_defaults_available, auto_updates_available }) => {
+  invoke("app_release_info").then(async ({
+    version, notes: installedNotes, development_build, windows_defaults_available, auto_updates_available,
+  }) => {
     localVersion = version;
-    el("app-version-value").textContent = `v${version}`;
+    developmentBuild = Boolean(development_build);
+    el("app-version-value").textContent = developmentBuild ? "DEV" : `v${version}`;
     addReleaseNotes(version, installedNotes ?? "");
-    el("updates-installed-title").textContent = `v${version} · Nouveautés`;
-    el("updates-installed-notes").replaceChildren(renderChanges(version));
+    const localNotes = el("updates-installed-notes");
+    if (developmentBuild) {
+      el("updates-installed-title").textContent = "Compilation de test";
+      const notice = document.createElement("p");
+      notice.textContent = `Version de base v${version}. Les notes ci-dessous concernent les versions publiées.`;
+      localNotes.replaceChildren(notice);
+      el("updates-history-title").textContent = "Historique publié";
+    } else {
+      el("updates-installed-title").textContent = `v${version} · Nouveautés`;
+      localNotes.replaceChildren(renderChanges(version));
+    }
     el("updates-installed").hidden = false;
     renderHistory();
-    showState("unknown", `Version ${version} installée.`);
+    showState("unknown", developmentBuild ? `Compilation de test · v${version}` : `Version ${version} installée.`);
     BlackHoleDefaults.init(windows_defaults_available);
     if (!auto_updates_available) {
       check.hidden = true;
       showState("unknown", "Le canal de mise à jour automatique publie actuellement des installateurs Windows x64.");
       return;
     }
-    await checkUpdates(true);
-    if (localStorage.getItem(seenKey) !== version) openStartupPanel();
+    await checkUpdates(!developmentBuild);
+    if (!developmentBuild && localStorage.getItem(seenKey) !== version) openStartupPanel();
   }).catch(() => showState("error", "Impossible de lire la version installée."));
 })();

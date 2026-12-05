@@ -1,11 +1,7 @@
-.lab-drawer.is-android .lab-workspace {
-  grid-template: minmax(0, 1fr) / minmax(0, 1.15fr) minmax(290px, 1fr);
-}
-
 #android-panel {
   grid-area: 1 / 2;
   display: grid;
-  grid-template-rows: auto auto minmax(0, 1fr) clamp(100px, 24vh, 220px);
+  grid-template-rows: auto auto minmax(0, 1fr);
   min-width: 0;
   min-height: 0;
   border-left: 1px solid var(--background-modifier-border);
@@ -25,7 +21,7 @@
 .lab-android-actions > select { flex: 1 1 120px; min-width: 0; }
 .lab-android-status { justify-content: space-between; color: var(--text-muted); font-size: 12px; }
 .lab-android-status label { white-space: nowrap; }
-.lab-android-status input { accent-color: #9c83f3; vertical-align: middle; }
+.lab-android-status input { accent-color: var(--interactive-accent); vertical-align: middle; }
 
 #android-screen {
   display: grid;
@@ -64,7 +60,7 @@
   border-top: 1px solid var(--background-modifier-border);
 }
 
-#android-panel button[aria-pressed="true"] { border-color: #8269c2; background: #352c4e; }
+:is(#android-panel, #android-console) button[aria-pressed="true"] { border-color: var(--lab-accent-border); background: var(--lab-accent-surface); color: var(--lab-accent-text); }
 #android-output {
   flex: 1;
   min-height: 0;
@@ -79,11 +75,3 @@
 .lab-android-config-form { display: grid; gap: 12px; padding: 14px; }
 .lab-android-config-form label { display: grid; gap: 5px; }
 .lab-android-config-form footer { display: flex; justify-content: flex-end; gap: 8px; }
-
-@container (max-width: 580px) {
-  .lab-drawer.is-android .lab-workspace {
-    grid-template: minmax(135px, 1fr) minmax(320px, 1.5fr) / minmax(0, 1fr);
-    overflow: auto;
-  }
-  #android-panel { grid-area: 2 / 1; border-left: 0; border-top: 1px solid var(--background-modifier-border); }
-}

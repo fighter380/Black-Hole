@@ -433,7 +433,6 @@ let workspaceView = localStorage.getItem("sbbh_workspace_view") === "files" ? "f
 let webPagePath = null;
 let previewTimer = null;
 let previewRequest = 0;
-let savedLabelTimer = null;
 let activeView = null;
 let graphInitialization;
 let modalCallback = null;
@@ -478,7 +477,9 @@ const previewFrame = document.getElementById("web-preview-frame");
 const studioConsole = document.getElementById("studio-console");
 const consoleTitle = document.getElementById("console-title");
 const codeMirrorEditorHost = document.getElementById("web-editor-host");
-const btnCloseDrawer = document.getElementById("btn-close-drawer");
+const fileActions = document.getElementById("file-actions");
+const sideToggle = document.getElementById("toggle-side-panel");
+const sideSplitter = document.getElementById("editor-splitter");
 const viewGraph = document.getElementById("view-graph");
 const viewFiles = document.getElementById("view-files");
 const viewGit = document.getElementById("view-git");
@@ -488,8 +489,6 @@ const fileExplorer = document.getElementById("file-explorer");
 const workspacePicker = document.getElementById("workspace-folders");
 const folderAdd = document.getElementById("btn-add-folder");
 const folderButton = document.getElementById("btn-vault");
-const sidebarFiles = document.getElementById("sidebar-files");
-const sidebarGit = document.getElementById("sidebar-git");
 const vaultTree = document.getElementById("vault-tree");
 const filesEmpty = document.getElementById("files-empty");
 const openEditorTabs = document.getElementById("open-editor-tabs");
@@ -513,6 +512,19 @@ function activeDocument() {
   return openDocuments.get(currentFile?.path);
 }
 
+function updateFileBreadcrumb(file) {
+  const path = file.external?.display_path ?? file.path;
+  const separator = Math.max(path.lastIndexOf("/"), path.lastIndexOf("\\"));
+  const parent = document.createElement("span");
+  parent.className = "lab-path-parent";
+  parent.textContent = path.slice(0, separator + 1);
+  const name = document.createElement("span");
+  name.className = "lab-path-name";
+  name.textContent = path.slice(separator + 1);
+  drawerPath.replaceChildren(parent, name);
+  drawerPath.title = `${path} · Renommer (F2)`;
+}
+
 function isDirty(doc) {
   return doc.text !== doc.saved;
 }
@@ -530,9 +542,14 @@ function trackEditorContent(text) {
   if (wasDirty !== isDirty(doc)) updateTabDirtyState(doc);
 }
 
-function updateTabDirtyState(doc) {
-  const tab = [...openEditorTabs.children].find(item => item.dataset.path === doc.file.path);
-  if (tab) tab.classList.toggle("is-dirty", isDirty(doc));
+function updateTabDirtyState(doc, tab = [...openEditorTabs.children].find(item => item.dataset.path === doc.file.path)) {
+  if (!tab) return;
+  const dirty = isDirty(doc);
+  tab.classList.toggle("is-dirty", dirty);
+  const select = tab.querySelector(".lab-open-tab-select");
+  select.setAttribute("aria-label", `${select.title}${dirty ? " · Modifié" : ""}`);
+  const dot = tab.querySelector(".lab-tab-dirty");
+  dot.hidden = !dirty;
 }
 
 function activeDraft(path) {
@@ -540,19 +557,55 @@ function activeDraft(path) {
   return doc && isDirty(doc) ? doc.text : undefined;
 }
 
+let draggedTab;
+
 function renderOpenTabs() {
   openEditorTabs.replaceChildren(...[...openDocuments.values()].map(doc => {
     const path = doc.file.path;
     const name = path.split("/").pop();
     const tab = document.createElement("div");
     tab.className = "lab-open-tab";
-    tab.classList.toggle("is-dirty", isDirty(doc));
     tab.dataset.path = path;
+    tab.draggable = true;
+    tab.addEventListener("auxclick", event => {
+      if (event.button !== 1) return;
+      event.preventDefault();
+      closeFileTab(path);
+    });
+    tab.addEventListener("dragstart", event => {
+      draggedTab = path;
+      event.dataTransfer.effectAllowed = "move";
+      event.dataTransfer.setData("text/plain", path);
+    });
+    tab.addEventListener("dragend", () => { draggedTab = undefined; });
+    tab.addEventListener("dragover", event => {
+      if (!draggedTab || draggedTab === path) return;
+      event.preventDefault();
+      event.dataTransfer.dropEffect = "move";
+    });
+    tab.addEventListener("drop", event => {
+      if (!draggedTab || draggedTab === path || !openDocuments.has(draggedTab)) return;
+      event.preventDefault();
+      const bounds = tab.getBoundingClientRect();
+      const after = event.clientX > bounds.left + bounds.width / 2;
+      const moving = [draggedTab, openDocuments.get(draggedTab)];
+      const entries = [...openDocuments].filter(([key]) => key !== draggedTab);
+      entries.splice(entries.findIndex(([key]) => key === path) + Number(after), 0, moving);
+      openDocuments.clear();
+      for (const [key, doc] of entries) openDocuments.set(key, doc);
+      draggedTab = undefined;
+      renderOpenTabs();
+    });
 
     const select = document.createElement("button");
     select.type = "button";
     select.className = "lab-open-tab-select";
-    select.textContent = name;
+    const language = document.createElement("span");
+    language.className = "lab-tab-language";
+    language.dataset.language = doc.file.ext;
+    language.textContent = doc.file.ext.toUpperCase();
+    language.setAttribute("aria-hidden", "true");
+    select.append(language, document.createTextNode(name));
     select.title = doc.file.external?.display_path ?? path;
     if (currentFile?.path === path) select.setAttribute("aria-current", "true");
     select.onclick = () => openFileInStudio(doc.file);
@@ -563,7 +616,12 @@ function renderOpenTabs() {
     close.textContent = "×";
     close.setAttribute("aria-label", `Fermer ${doc.file.external?.name ?? path}`);
     close.onclick = () => closeFileTab(path);
-    tab.append(select, close);
+    const dirty = document.createElement("span");
+    dirty.className = "lab-tab-dirty";
+    dirty.setAttribute("aria-hidden", "true");
+    dirty.title = "Modifié · Ctrl+S pour enregistrer";
+    tab.append(select, dirty, close);
+    updateTabDirtyState(doc, tab);
     return tab;
   }));
   openEditorTabs.hidden = !openDocuments.size;
@@ -592,8 +650,7 @@ function showSidebarPanel(panel) {
   sidebarPanel = panel;
   localStorage.setItem("sbbh_sidebar_panel", panel);
   const git = panel === "git";
-  sidebarFiles.setAttribute("aria-pressed", String(!git));
-  sidebarGit.setAttribute("aria-pressed", String(git));
+  document.getElementById("file-explorer-title").textContent = git ? "Git" : "Explorateur";
   vaultTree.hidden = git;
   gitPanel.show(git && sidebarOpen);
   viewGit.setAttribute("aria-pressed", String(git && sidebarOpen));
@@ -612,7 +669,6 @@ function updateWorkspaceVisibility() {
   fileExplorer.hidden = !sidebarOpen;
   showSidebarPanel(sidebarPanel);
   filesEmpty.hidden = !files || !drawer.hidden;
-  btnCloseDrawer.textContent = files ? "Fermer" : "Masquer";
   syncMapMotion();
 }
 
@@ -744,6 +800,7 @@ function stopWebPreview() {
 }
 
 function scheduleWebPreview() {
+  if (drawer.dataset.sideCollapsed === "true" && drawer.dataset.side === "web") return;
   clearTimeout(previewTimer);
   const request = ++previewRequest;
   previewTimer = setTimeout(() => refreshWebPreview(request), 220);
@@ -788,6 +845,105 @@ async function refreshWebPreview(request) {
   }
 }
 
+const sidePanels = {
+  android: ["android-panel", "l’aperçu Android"],
+  arduino: ["arduino-tools", "le panneau Arduino"],
+  web: ["web-preview", "l’aperçu Web"],
+};
+const sideSettingsKey = "sbbh_editor_side_panels";
+const stackedPanelWidth = 660;
+const clampPanelSize = value => Math.max(25, Math.min(65, Math.round(value)));
+let sideSettings = {};
+try { sideSettings = JSON.parse(localStorage.getItem(sideSettingsKey)) || {}; } catch {}
+
+function panelSizeKey() {
+  return drawer.clientWidth <= stackedPanelWidth ? "height" : "width";
+}
+
+function syncSidePanel() {
+  const type = Object.keys(sidePanels).find(key => drawer.classList.contains(`is-${key}`));
+  const panel = sidePanels[type];
+  if (!panel) {
+    delete drawer.dataset.side;
+    delete drawer.dataset.sideCollapsed;
+    sideToggle.hidden = sideSplitter.hidden = true;
+    return;
+  }
+  const { width = 46, height = 43, collapsed = false } = sideSettings[type] || {};
+  const stacked = panelSizeKey() === "height";
+  drawer.dataset.side = type;
+  drawer.dataset.sideCollapsed = String(collapsed);
+  drawer.style.setProperty("--lab-side-pane", `${width}%`);
+  drawer.style.setProperty("--lab-stacked-pane", `${height}%`);
+  sideToggle.hidden = false;
+  sideSplitter.hidden = collapsed;
+  sideSplitter.setAttribute("aria-orientation", stacked ? "horizontal" : "vertical");
+  sideSplitter.setAttribute("aria-valuenow", String(stacked ? height : width));
+  sideSplitter.setAttribute("aria-controls", panel[0]);
+  sideToggle.setAttribute("aria-controls", panel[0]);
+  sideToggle.setAttribute("aria-expanded", String(!collapsed));
+  sideToggle.title = `${collapsed ? "Afficher" : "Replier"} ${panel[1]}`;
+  sideToggle.setAttribute("aria-label", sideToggle.title);
+}
+
+function updateSidePanel(options, persist = true) {
+  const type = drawer.dataset.side;
+  if (!type) return;
+  sideSettings[type] = { ...sideSettings[type], ...options };
+  if (persist) localStorage.setItem(sideSettingsKey, JSON.stringify(sideSettings));
+  syncSidePanel();
+}
+
+sideToggle.onclick = () => {
+  const collapsed = drawer.dataset.sideCollapsed !== "true";
+  updateSidePanel({ collapsed });
+  if (drawer.dataset.side === "web") {
+    if (collapsed) stopWebPreview();
+    else scheduleWebPreview();
+  }
+  if (drawer.dataset.side === "android") androidStudio.refreshPreview();
+};
+
+new ResizeObserver(() => {
+  const colorAnchor = drawer.clientWidth > 0 && drawer.clientWidth <= 460 ? btnDelete : btnRun;
+  if (btnColor.parentElement !== colorAnchor.parentElement) colorAnchor.before(btnColor);
+  syncSidePanel();
+}).observe(drawer);
+sideSplitter.onpointerdown = event => {
+  if (event.button !== 0) return;
+  event.preventDefault();
+  sideSplitter.focus();
+  drawer.classList.add("is-resizing-panel");
+  sideSplitter.setPointerCapture(event.pointerId);
+};
+sideSplitter.onpointermove = event => {
+  if (!sideSplitter.hasPointerCapture(event.pointerId)) return;
+  const workspace = sideSplitter.parentElement.getBoundingClientRect();
+  const dimension = panelSizeKey();
+  const bottom = drawer.dataset.side === "android"
+    ? document.getElementById("android-console").getBoundingClientRect().top
+    : workspace.bottom;
+  const fraction = dimension === "height"
+    ? (bottom - event.clientY) / workspace.height
+    : (workspace.right - event.clientX) / workspace.width;
+  updateSidePanel({ [dimension]: clampPanelSize(100 * fraction) }, false);
+};
+sideSplitter.onlostpointercapture = () => {
+  drawer.classList.remove("is-resizing-panel");
+  localStorage.setItem(sideSettingsKey, JSON.stringify(sideSettings));
+};
+sideSplitter.onkeydown = event => {
+  const value = Number(sideSplitter.getAttribute("aria-valuenow"));
+  const dimension = panelSizeKey();
+  const arrows = dimension === "height"
+    ? { ArrowUp: value + 3, ArrowDown: value - 3 }
+    : { ArrowLeft: value + 3, ArrowRight: value - 3 };
+  const change = { ...arrows, Home: 25, End: 65 }[event.key];
+  if (change === undefined) return;
+  event.preventDefault();
+  updateSidePanel({ [dimension]: clampPanelSize(change) });
+};
+
 function configureStudio() {
   const paged = Boolean(activeDocument()?.page);
   androidStudio.showFile(paged ? null : currentFile);
@@ -804,8 +960,10 @@ function configureStudio() {
   arduinoMore.hidden = !isArduinoProject;
   if (arduinoMore.hidden) arduinoMore.open = false;
   btnArduinoUpload.hidden = !isArduinoProject;
-  btnSave.hidden = paged || isArduinoProject;
-  btnDelete.hidden = isArduinoProject || Boolean(currentFile.external);
+  btnDelete.hidden = Boolean(currentFile.external);
+  btnSave.hidden = paged;
+  fileActions.hidden = btnSave.hidden && btnDelete.hidden;
+  fileActions.open = false;
   arduinoTools.hidden = !isArduinoProject;
   if (ArduinoSchematic.isOpen && !ArduinoSchematic.matches(currentArduinoTarget())) ArduinoSchematic.hide();
   editorHost.hidden = paged || isWeb || isArduino || Boolean(extensionEditor);
@@ -824,8 +982,8 @@ function configureStudio() {
     isArduino ? "Compiler pour Arduino Uno (Ctrl+Entrée)" : "Exécuter Python (Ctrl+Entrée)";
   btnRun.hidden = !isWeb && !isArduinoProject && !isPython;
   arduinoSerial.show(isArduinoProject);
-  clearTimeout(savedLabelTimer);
-  btnSave.textContent = "Sauver";
+  drawerBadge.dataset.language = currentFile.ext;
+  syncSidePanel();
   if (isWeb) {
     updateWebTabs();
   } else {
@@ -853,9 +1011,17 @@ function syncCodeActions() {
   btnStop.hidden = isArduino || isWeb || !pythonRunning;
 }
 
+function getGraphRenderState() {
+  return {
+    initiallySuspended: workspaceView === "files" || !drawer.hidden,
+    motionEnabled: !userPaused3D && !graphLinkMode,
+  };
+}
+
 function syncMapMotion() {
-  const shouldPause = userPaused3D || workspaceView === "files" || !drawer.hidden || graphLinkMode;
-  if (activeView?.map?.setMotion) activeView.map.setMotion(!shouldPause);
+  const { initiallySuspended, motionEnabled } = getGraphRenderState();
+  activeView?.map?.setSuspended(initiallySuspended);
+  activeView?.map?.setMotion(motionEnabled);
   btnEco.textContent = userPaused3D ? "▶ 3D" : "⏸ 3D";
   btnEco.classList.toggle("is-active", userPaused3D);
   btnLite.textContent = liteMode ? "⚡ Eco ON" : "⚡ Eco";
@@ -1013,7 +1179,7 @@ function mountStudio(doc) {
   clearCodeMirrorEditor();
   currentFile = doc.file;
   if (isWebPage(currentFile)) webPagePath = currentFile.path;
-  drawerPath.textContent = currentFile.external?.display_path ?? currentFile.path;
+  updateFileBreadcrumb(currentFile);
   drawerBadge.textContent = currentFile.ext.toUpperCase();
   configureStudio();
   if (doc.page) {
@@ -1057,6 +1223,7 @@ function showStudio() {
 
 function closeDrawer() {
   fileOpenRequest++;
+  fileActions.open = false;
   if (ArduinoSchematic.isOpen) ArduinoSchematic.hide();
   stopWebPreview();
   hideAutocomplete();
@@ -1285,11 +1452,7 @@ async function saveCurrentFile(silent = false) {
   try {
     const changed = await persistDocument(doc, root);
     if (!silent) {
-      if (WEB_EXTENSIONS.has(file.ext)) {
-        btnSave.textContent = "Sauvé ✓";
-        clearTimeout(savedLabelTimer);
-        savedLabelTimer = setTimeout(() => { btnSave.textContent = "Sauver"; }, 1200);
-      } else {
+      if (!WEB_EXTENSIONS.has(file.ext)) {
         setDocumentConsole(doc, doc.console?.text ?? "", "Sauvegardé ✓", doc.console?.error);
       }
       if (changed && !file.external) await reloadVault();
@@ -1351,7 +1514,7 @@ function openRenameModal(file = currentFile) {
           if (webPagePath === file.path) webPagePath = path;
           if (currentFile?.path === file.path) {
             currentFile = renamed;
-            drawerPath.textContent = path;
+            updateFileBreadcrumb(currentFile);
           }
           renderOpenTabs();
           await reloadVault();
@@ -1800,6 +1963,7 @@ folderButton.onclick = folderAdd.onclick = chooseFolder;
 
 const androidStudio = createAndroidStudio({
   invoke, Channel, drawer, getRoot: () => vaultPath,
+  onLayout: syncSidePanel,
   save: () => currentFile ? saveCurrentFile(true) : true,
   async openProject(inspect, activate) {
     let project = vaultPath && await inspect(vaultPath);
@@ -1864,9 +2028,6 @@ workspacePicker.onchange = async () => {
   workspacePicker.value = vaultPath;
   if (path) await switchFolder(path);
 };
-sidebarFiles.onclick = () => showSidebarPanel("files");
-sidebarGit.onclick = () => showSidebarPanel("git");
-
 document.getElementById("btn-reload").onclick = () => reloadVault().catch(err => alert(String(err)));
 btnRun.onclick = runCurrentCode;
 btnStop.onclick = () => invoke("stop_python").catch(err => alert(String(err)));
@@ -1900,12 +2061,10 @@ document.getElementById("close-sidebar").onclick = () => {
 arduinoConsoleToggle.onclick = () => setArduinoConsoleOpen(!arduinoConsoleOpen);
 document.getElementById("arduino-open-build").onclick = () => arduinoSerial.setPanel("build");
 document.getElementById("arduino-open-serial").onclick = () => arduinoSerial.setPanel("serial");
-document.getElementById("arduino-save-code").onclick = () => saveCurrentFile(false);
-document.getElementById("arduino-delete-code").onclick = deleteCurrentFile;
-const arduinoMenus = [arduinoMore, document.getElementById("schematic-add")];
-for (const menu of arduinoMenus) {
+const editorMenus = [fileActions, arduinoMore, document.getElementById("schematic-add")];
+for (const menu of editorMenus) {
   menu.addEventListener("toggle", () => {
-    if (menu.open) arduinoMenus.filter(other => other !== menu).forEach(other => { other.open = false; });
+    if (menu.open) editorMenus.filter(other => other !== menu).forEach(other => { other.open = false; });
   });
   menu.addEventListener("keydown", event => {
     if (event.key !== "Escape" || !menu.open) return;
@@ -1914,28 +2073,31 @@ for (const menu of arduinoMenus) {
     menu.querySelector("summary").focus();
   });
 }
-arduinoMore.addEventListener("click", event => {
-  if (!event.target.closest("button")) return;
-  arduinoMore.open = false;
-  if (document.activeElement === document.body) arduinoMore.querySelector("summary").focus();
-});
+for (const menu of [fileActions, arduinoMore]) {
+  menu.addEventListener("click", event => {
+    if (!event.target.closest("button")) return;
+    menu.open = false;
+    if (menu.isConnected && !menu.hidden) menu.querySelector("summary").focus();
+  });
+}
 document.addEventListener("click", event => {
-  for (const menu of arduinoMenus) {
+  for (const menu of editorMenus) {
     if (!menu.contains(event.target)) menu.open = false;
   }
 });
-btnCloseDrawer.onclick = () => {
-  if (workspaceView === "files") closeFileTab(currentFile?.path);
-  else closeDrawer();
-};
 drawerPath.ondblclick = () => openRenameModal();
 drawerPath.onclick = (event) => {
   if (event.detail === 0) openRenameModal();
 };
 
-searchInput.addEventListener("input", () => {
+function setSearchResultsVisible(visible) {
+  searchResults.inert = !visible;
+  searchResults.hidden = !visible;
+}
+
+function showSearchMatches() {
   const q = searchInput.value.trim().toLowerCase();
-  if (!q) { searchResults.hidden = true; return; }
+  if (!q) { setSearchResultsVisible(false); return; }
   const matches = filesList.filter(
     (f) =>
       f.path.toLowerCase().includes(q) ||
@@ -1944,24 +2106,26 @@ searchInput.addEventListener("input", () => {
   ).slice(0, 12);
 
   searchResults.innerHTML = "";
-  if (!matches.length) { searchResults.hidden = true; return; }
+  if (!matches.length) { setSearchResultsVisible(false); return; }
 
   for (const m of matches) {
     const btn = document.createElement("button");
     btn.className = "lab-search-item";
     btn.innerHTML = `<span>${escapeHtml(m._meta.title)}</span><small>${escapeHtml(m.folder)}</small>`;
     btn.onclick = () => {
-      searchResults.hidden = true;
+      setSearchResultsVisible(false);
       searchInput.value = "";
       activateGraphFile(m);
     };
     searchResults.appendChild(btn);
   }
-  searchResults.hidden = false;
-});
+  setSearchResultsVisible(true);
+}
+
+searchInput.addEventListener("input", showSearchMatches);
 
 document.addEventListener("click", (e) => {
-  if (!e.target.closest(".lab-search-wrap")) searchResults.hidden = true;
+  if (!e.target.closest(".lab-search-wrap")) setSearchResultsVisible(false);
 });
 
 document.addEventListener("black-hole-language-change", () => {
@@ -1971,7 +2135,7 @@ document.addEventListener("black-hole-language-change", () => {
 
 window.addEventListener("keydown", (e) => {
   if (e.defaultPrevented || window.BlackHoleSplash?.isOpen || !document.getElementById("lab-modal").hidden || colorDialog.open || newMenu.open || BlackHoleTools.isOpen
-      || document.getElementById("updates-dialog").open || document.getElementById("sync-dialog").open) return;
+      || document.querySelector("dialog[open]")) return;
   if (e.key === "F2" && !drawer.hidden) {
     e.preventDefault();
     openRenameModal();
@@ -1979,6 +2143,7 @@ window.addEventListener("keydown", (e) => {
     e.preventDefault();
     searchInput.focus();
     searchInput.select();
+    showSearchMatches();
   } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "o") {
     e.preventDefault();
     if (e.shiftKey) chooseFolder();
@@ -1986,9 +2151,17 @@ window.addEventListener("keydown", (e) => {
   } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "s" && !drawer.hidden) {
     e.preventDefault();
     saveCurrentFile(false);
+  } else if ((e.ctrlKey || e.metaKey) && !e.shiftKey && e.key.toLowerCase() === "w" && !drawer.hidden) {
+    e.preventDefault();
+    const path = e.target.closest?.(".lab-open-tab")?.dataset.path ?? currentFile?.path;
+    closeFileTab(path);
   } else if ((e.ctrlKey || e.metaKey) && e.key === "Enter" && !drawer.hidden) {
     e.preventDefault();
     runCurrentCode();
+  } else if (e.key === "Escape" && !searchResults.hidden && e.target.closest?.(".lab-search-wrap")) {
+    e.preventDefault();
+    setSearchResultsVisible(false);
+    searchInput.focus();
   } else if (e.key === "Escape" && !e.defaultPrevented && graphLinkMode && !graphLinkPending) {
     finishGraphLinkMode();
   } else if (e.key === "Escape" && !e.defaultPrevented && !drawer.hidden && acPopup.hidden) {
@@ -2076,10 +2249,7 @@ async function initializeGraph() {
       "Math.min(window.devicePixelRatio||1,Math.sqrt(6e6/Math.max(1,u*D)))",
       "Math.min(0.8,Math.sqrt(6e5/Math.max(1,u*D)))"
     )
-    .replace(
-      "if(we&&!g.hidden&&Pt){ue===null&&(ue=a);let s=Math.max(0,Math.min(.1,(a-ue)/1e3));pe+=s,!S&&z===null&&!re&&!v&&(de+=s*.035),ue=a,he||ge()}",
-      "if(we&&!g.hidden&&Pt){if(ue===null||a-ue>=33){ue===null&&(ue=a);let s=Math.max(0,Math.min(.1,(a-ue)/1e3));pe+=s,!S&&z===null&&!re&&!v&&(de+=s*.035),ue=a,he||ge()}}"
-    );
+    .replace("this.map=Bt(this.host,n,{readingPanel:!1,", "this.map=Bt(this.host,n,{...getGraphRenderState(),readingPanel:!1,");
 
   // Mode Eco RAM : désactive totalement les 2 contextes WebGL2 et utilise le rendu 2D natif de main.js
   if (liteMode) {
@@ -2089,11 +2259,11 @@ async function initializeGraph() {
   }
 
   const mod = { exports: {} };
-  const runner = new Function("require", "module", "exports", "isManualGraphLink", "isGraphLinkSource", mainSource);
+  const runner = new Function("require", "module", "exports", "isManualGraphLink", "isGraphLinkSource", "getGraphRenderState", mainSource);
   runner((name) => {
     if (name === "obsidian") return obsidianShim;
     throw new Error("Module inconnu : " + name);
-  }, mod, mod.exports, isManualGraphLink, path => graphLinkMode && graphLinkSource?.path === path);
+  }, mod, mod.exports, isManualGraphLink, path => graphLinkMode && graphLinkSource?.path === path, getGraphRenderState);
 
   const PluginClass = mod.exports.default;
   const plugin = new PluginClass(appInstance, { id: "second-brain-black-hole" });

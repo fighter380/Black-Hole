@@ -1,9 +1,10 @@
 "use strict";
 
-window.createAndroidStudio = ({ invoke, Channel, drawer, getRoot, save, openProject }) => {
+window.createAndroidStudio = ({ invoke, Channel, drawer, getRoot, save, openProject, onLayout }) => {
   const el = id => document.getElementById(id);
   const button = el("open-android");
   const panel = el("android-panel");
+  const consolePanel = el("android-console");
   const status = el("android-status");
   const devices = el("android-device");
   const image = el("android-image");
@@ -51,6 +52,8 @@ window.createAndroidStudio = ({ invoke, Channel, drawer, getRoot, save, openProj
   const serial = () => devices.value || null;
   const available = file => Boolean(project && file && !file.external && sourceTypes.has(file.ext));
   const visible = () => shown && !drawer.hidden && !panel.hidden && !document.hidden;
+  const previewExpanded = () => drawer.dataset.side !== "android" || drawer.dataset.sideCollapsed !== "true";
+  const logsSelected = () => outputTab === "logs" && Boolean(applicationId);
   const key = () => "sbbh_android:" + getRoot();
 
   function writeOutput(text) {
@@ -93,7 +96,8 @@ window.createAndroidStudio = ({ invoke, Channel, drawer, getRoot, save, openProj
   }
 
   function updateButtons() {
-    run.textContent = serial() ? "Lancer" : "Compiler";
+    run.textContent = serial() ? "Exécuter" : "Compiler";
+    run.classList.toggle("lab-execute", Boolean(serial()));
     run.disabled = busy || discovering || !project?.wrapper;
     auto.disabled = compose ? !selection.value : !successful || !serial();
     devices.disabled = refresh.disabled = el("android-settings").disabled = busy || discovering;
@@ -106,7 +110,9 @@ window.createAndroidStudio = ({ invoke, Channel, drawer, getRoot, save, openProj
 
   function schedulePreview(delay = 900) {
     clearTimeout(previewTimer);
-    if (!compose && !previewPending && visible() && serial()) previewTimer = setTimeout(preview, delay);
+    if (!compose && !previewPending && visible() && serial() && (previewExpanded() || logsSelected())) {
+      previewTimer = setTimeout(preview, delay);
+    }
   }
 
   async function preview() {
@@ -115,26 +121,31 @@ window.createAndroidStudio = ({ invoke, Channel, drawer, getRoot, save, openProj
     const generation = previewGeneration;
     const args = { serial: serial(), sdk: sdk() };
     try {
+      if (logsSelected() && Date.now() >= logDue) {
+        logDue = Date.now() + 1800;
+        try {
+          const text = await invoke("android_logs", { ...args, applicationId });
+          if (generation === previewGeneration && visible()) {
+            logText = text;
+            if (outputTab === "logs") writeOutput(logText);
+          }
+        } catch (error) {
+          if (generation === previewGeneration && visible() && logsSelected()) writeOutput(String(error));
+        }
+      }
+      if (generation !== previewGeneration || !visible() || !previewExpanded()) return;
       const bytes = await invoke("android_capture", args);
-      if (generation !== previewGeneration || !visible()) return;
+      if (generation !== previewGeneration || !visible() || !previewExpanded()) return;
       const next = URL.createObjectURL(new Blob([bytes instanceof ArrayBuffer ? bytes : new Uint8Array(bytes)], { type: "image/png" }));
       image.src = next;
       if (frameUrl) URL.revokeObjectURL(frameUrl);
       frameUrl = next;
       image.hidden = false;
       placeholder.hidden = true;
-      if (outputTab === "logs" && applicationId && Date.now() >= logDue) {
-        logDue = Date.now() + 1800;
-        const text = await invoke("android_logs", { ...args, applicationId });
-        if (generation === previewGeneration) {
-          logText = text;
-          if (outputTab === "logs") writeOutput(logText);
-        }
-      }
     } catch (error) {
       if (generation === previewGeneration) {
-        if (image.hidden) placeholder.textContent = String(error);
-        else if (outputTab === "logs") writeOutput(String(error));
+        if (outputTab === "logs") writeOutput(String(error));
+        if (image.hidden && previewExpanded()) placeholder.textContent = String(error);
       }
     } finally {
       previewPending = false;
@@ -234,7 +245,8 @@ window.createAndroidStudio = ({ invoke, Channel, drawer, getRoot, save, openProj
     auto.checked = queued = false;
     clearTimeout(buildTimer);
     mode.setAttribute("aria-pressed", String(compose));
-    for (const control of [devices, refresh, run]) control.hidden = compose;
+    for (const control of [devices, refresh]) control.hidden = compose;
+    run.hidden = compose || panel.hidden;
     for (const control of [selection, detect, render]) control.hidden = !compose;
     composeImage.hidden = !compose || !composeImage.hasAttribute("src");
     selectTab("build");
@@ -312,7 +324,10 @@ window.createAndroidStudio = ({ invoke, Channel, drawer, getRoot, save, openProj
   function showFile(file) {
     const active = shown && available(file);
     panel.hidden = !active;
+    consolePanel.hidden = !active;
+    run.hidden = !active || compose;
     drawer.classList.toggle("is-android", active);
+    onLayout();
     button.setAttribute("aria-pressed", String(shown));
     schedulePreview(0);
   }
@@ -426,6 +441,7 @@ window.createAndroidStudio = ({ invoke, Channel, drawer, getRoot, save, openProj
   return {
     available,
     showFile,
+    refreshPreview: () => schedulePreview(0),
     workspaceChanged,
     run: () => compose ? renderCompose() : build(true),
     get busy() { return busy; },

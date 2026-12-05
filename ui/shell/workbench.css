@@ -7,7 +7,10 @@ body {
   --lab-bar: #232429;
   --lab-surface: #292b31;
   --lab-border: #373941;
-  --interactive-accent: #9e88ef;
+  --interactive-accent: #e8ad77;
+  --lab-accent-text: #ffdaab;
+  --lab-accent-surface: #3b2c21;
+  --lab-accent-border: #8d6743;
 }
 body.has-sidebar { --lab-left: calc(var(--lab-rail) + var(--lab-side)); }
 #map-root, .is-files-view #map-root { position: fixed; inset: 0 0 0 var(--lab-left); width: auto; height: auto; }
@@ -22,11 +25,11 @@ body.has-sidebar { --lab-left: calc(var(--lab-rail) + var(--lab-side)); }
   background: transparent; border: 1px solid transparent; border-radius: 9px; color: #bfc0c9; cursor: pointer;
 }
 .lab-rail-button:hover { color: #fff; background: #2c2d33; }
-.lab-rail-button[aria-pressed="true"] { color: #ded5ff; background: #33313c; border-color: #4b4659; }
-.lab-rail-button:focus-visible { outline: 2px solid #bcafff; outline-offset: 1px; }
+.lab-rail-button[aria-pressed="true"] { color: var(--lab-accent-text); background: var(--lab-accent-surface); border-color: var(--lab-accent-border); }
+.lab-rail-button:focus-visible { outline: 2px solid var(--interactive-accent); outline-offset: 1px; }
 .lab-rail-button svg { width: 23px; height: 23px; }
 .lab-rail .lab-version { margin-top: auto; padding-block: 4px; gap: 2px; font-size: 10px; }
-#git-rail-count { position: absolute; right: 0; bottom: 0; padding: 0 4px; border-radius: 8px; background: #5d507c; color: #fff; font-size: 10px; }
+#git-rail-count { position: absolute; right: 0; bottom: 0; padding: 0 4px; border-radius: 8px; background: var(--lab-accent-surface); color: var(--lab-accent-text); font-size: 10px; }
 #app-version-indicator { position: absolute; right: 4px; top: 4px; }
 
 .lab-topbar {
@@ -42,6 +45,8 @@ body.has-sidebar { --lab-left: calc(var(--lab-rail) + var(--lab-side)); }
 .lab-search-wrap > svg { position: absolute; inset: 9px auto auto 10px; width: 17px; height: 17px; color: #aaaab6; pointer-events: none; }
 .lab-search-wrap kbd { position: absolute; inset: 7px 7px auto auto; padding: 2px 5px; background: #303138; border-radius: 5px; color: #c1c0cb; font-size: 11px; pointer-events: none; }
 #lab-search { min-height: 34px; background: #24252a; border-color: var(--lab-border); border-radius: 8px; padding: 5px 63px 5px 32px; }
+#lab-search:focus { border-color: var(--interactive-accent); outline: 1px solid var(--interactive-accent); }
+.lab-search-item:hover { background: var(--lab-accent-surface); }
 .lab-graph-controls {
   position: fixed; inset: auto auto 14px calc(var(--lab-left) + (100% - var(--lab-left)) / 2);
   z-index: 1140; transform: translateX(-50%);
@@ -52,8 +57,8 @@ body.has-sidebar { --lab-left: calc(var(--lab-rail) + var(--lab-side)); }
   inset: 9px 53px auto auto; transform: none; padding: 0;
   border: 0; background: transparent; box-shadow: none;
 }
-.lab-graph-controls .lab-btn:is([aria-pressed="true"], .is-active) { background: #39334f; border-color: #766697; }
-.lab-link-status { top: auto; bottom: 72px; right: 14px; background: #23242b; border-color: #625878; }
+.lab-graph-controls .lab-btn:is([aria-pressed="true"], .is-active) { background: var(--lab-accent-surface); border-color: var(--lab-accent-border); }
+.lab-link-status { top: auto; bottom: 72px; right: 14px; background: var(--lab-panel); border-color: var(--lab-accent-border); }
 
 .lab-drawer {
   position: fixed; inset: var(--lab-content-top) 0 0 var(--lab-left);
@@ -66,14 +71,13 @@ body.has-sidebar { --lab-left: calc(var(--lab-rail) + var(--lab-side)); }
 .lab-explorer-header { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px; }
 .lab-explorer-header, .lab-drawer-header, .lab-open-tabs { background: var(--lab-bar); border-color: var(--lab-border); }
 .lab-files-empty { position: fixed; inset: var(--lab-content-top) 0 0 var(--lab-left); background: var(--lab-panel); }
-.lab-sidebar-tabs { border-color: var(--lab-border); }
-.lab-sidebar-tabs [aria-pressed="true"] { background: #373344; border-color: #57516a; }
-.lab-tree-file[aria-current="true"], .lab-open-tab.is-active { background: #363342; border-color: #555064; }
+.lab-tree-file[aria-current="true"] { background: var(--lab-accent-surface); border-color: var(--lab-accent-border); color: var(--lab-accent-text); }
+.lab-open-tab:has(.lab-open-tab-select[aria-current="true"]) { background: var(--lab-accent-surface); border-color: var(--lab-accent-border); color: var(--lab-accent-text); }
 .lab-btn, .lab-control { background: var(--lab-surface); color: #ececf3; border-color: var(--lab-border); }
 .lab-btn:hover { border-color: #626470; background: #363841; }
-.lab-btn-run { background: #6455a2; border-color: #8875c5; color: #fff; }
-.lab-btn-run:hover { background: #7967bd; border-color: #ae9ae6; }
-.lab-drawer:not(.is-arduino):not(.is-web) #btn-run { background: #375f4d; border-color: #517e67; }
+.lab-btn-run { background: var(--lab-accent-surface); border-color: var(--lab-accent-border); color: var(--lab-accent-text); }
+.lab-btn-run:hover { background: #503823; border-color: var(--interactive-accent); }
+.lab-drawer:not(.is-arduino):not(.is-web) #btn-run, .lab-drawer .lab-execute { background: #375f4d; border-color: #638e75; color: #f0fff4; }
 .lab-drawer-actions { flex-wrap: wrap; flex-shrink: 1; }
 .lab-editor-host, .lab-editor-stage, .lab-gutter, #web-editor-host .cm-editor { background: #202125; }
 .lab-console { background: #18191d; }
@@ -99,7 +103,7 @@ body.has-sidebar { --lab-left: calc(var(--lab-rail) + var(--lab-side)); }
 
 .lab-tools-dialog { width: min(570px, 92vw); max-height: 86vh; overflow: auto; }
 .lab-tools-nav { display: flex; flex-wrap: wrap; gap: 6px; padding: 0 20px 12px; border-bottom: 1px solid var(--lab-border); }
-.lab-tools-nav [aria-pressed="true"] { background: #373047; border-color: #8067a6; }
+.lab-tools-nav [aria-pressed="true"] { background: var(--lab-accent-surface); border-color: var(--lab-accent-border); color: var(--lab-accent-text); }
 .lab-tools-dialog section { padding: 12px 20px; }
 .lab-tools-dialog section > p { color: #c6c4d0; margin: 8px 0; }
 .lab-tool-row { display: flex; justify-content: space-between; align-items: center; gap: 14px; padding: 9px 0; border-bottom: 1px solid var(--lab-border); }
@@ -133,7 +137,7 @@ body.has-sidebar { --lab-left: calc(var(--lab-rail) + var(--lab-side)); }
   content: ""; position: absolute; width: 6px; height: 6px; top: 5px; right: 5px;
   border-radius: 50%; background: #87bdab;
 }
-#open-sync[data-sync-state="waiting"]::after { background: #b89de2; }
+#open-sync[data-sync-state="waiting"]::after { background: var(--interactive-accent); }
 #open-sync[data-sync-state="warning"]::after { background: #ecc384; }
 
 .lab-git-panel { display: flex; flex-direction: column; padding: 12px 10px; }
@@ -145,9 +149,8 @@ body.has-sidebar { --lab-left: calc(var(--lab-rail) + var(--lab-side)); }
 .lab-git-marker[data-status="M"] { background: #544226; color: #ecca8b; }
 .lab-git-marker:is([data-status="A"],[data-status="?"]) { background: #284738; }
 #git-changes li { grid-template-columns: 24px minmax(0, 1fr) 24px; }
-.lab-git-check { margin: 0 auto; width: 15px; height: 15px; accent-color: #8d76d2; }
+.lab-git-check { margin: 0 auto; width: 15px; height: 15px; accent-color: var(--interactive-accent); }
 
-.lab-drawer.is-arduino .lab-workspace { grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr); grid-template-rows: minmax(0, 1fr); }
 .lab-arduino-tools {
   grid-area: 1 / 2; display: flex; flex-direction: column; min-width: 0; min-height: 0;
   border-left: 1px solid var(--lab-border); background: var(--lab-panel);
@@ -155,11 +158,7 @@ body.has-sidebar { --lab-left: calc(var(--lab-rail) + var(--lab-side)); }
 .lab-arduino-tools[hidden], .lab-arduino-tabs[hidden], .lab-serial-port-picker[hidden] { display: none; }
 .lab-arduino-tabs { flex: 0 0 auto; flex-wrap: wrap; padding: 7px 8px; background: var(--lab-bar); border-bottom: 1px solid var(--lab-border); }
 .lab-arduino-tabs button:not(:last-child) { flex: 1; }
-.lab-arduino-tabs [aria-pressed="true"] { background: #373344; border-color: #615776; }
-.lab-drawer.is-arduino .lab-drawer-header { position: relative; z-index: 8; flex-wrap: wrap; padding: 7px 10px; gap: 6px; }
-.lab-drawer.is-arduino .lab-drawer-actions { margin-left: auto; justify-content: end; gap: 5px; }
-.lab-drawer.is-arduino .lab-file-meta { flex: 1 1 60px; }
-.lab-drawer.is-arduino .lab-badge { display: none; }
+.lab-arduino-tabs [aria-pressed="true"] { background: var(--lab-accent-surface); border-color: var(--lab-accent-border); }
 .lab-drawer.is-arduino #btn-run { background: var(--lab-surface); border-color: var(--lab-border); }
 .lab-drawer.is-arduino #btn-run:hover { background: #363841; border-color: #626470; }
 .lab-serial-port-picker { padding-left: 7px; gap: 3px; background: var(--lab-surface); border: 1px solid var(--lab-border); border-radius: 7px; }
@@ -169,7 +168,7 @@ body.has-sidebar { --lab-left: calc(var(--lab-rail) + var(--lab-side)); }
 .lab-arduino-menu summary { display: flex; align-items: center; list-style: none; }
 .lab-arduino-menu summary::-webkit-details-marker { display: none; }
 #arduino-more.has-schematic-changes > summary { position: relative; }
-#arduino-more.has-schematic-changes > summary::after { content: ""; width: 5px; height: 5px; border-radius: 50%; background: #b49beb; position: absolute; right: 3px; top: 3px; }
+#arduino-more.has-schematic-changes > summary::after { content: ""; width: 5px; height: 5px; border-radius: 50%; background: var(--interactive-accent); position: absolute; right: 3px; top: 3px; }
 .lab-arduino-popup {
   position: absolute; top: calc(100% + 4px); right: 10px; z-index: 9;
   width: min(300px, calc(100% - 20px)); max-height: min(550px, 67vh);
@@ -198,7 +197,7 @@ body.has-sidebar { --lab-left: calc(var(--lab-rail) + var(--lab-side)); }
 }
 .lab-components .lab-btn:hover { background: #373841; border-color: #4a4a58; }
 .lab-components svg { width: 29px; height: 25px; fill: none; stroke: #e2dff0; stroke-width: 4; }
-.lab-components .lab-btn[aria-pressed="true"] { background: #4a3b6a; border-color: #9d8ac4; }
+.lab-components .lab-btn[aria-pressed="true"] { background: var(--lab-accent-surface); border-color: var(--lab-accent-border); }
 .lab-components .lab-btn[hidden] { display: none; }
 .lab-schematic-sheet { min-height: 130px; padding: 0; background: #181a20; position: relative; }
 #schematic-inspector {
@@ -215,12 +214,6 @@ body.has-sidebar { --lab-left: calc(var(--lab-rail) + var(--lab-side)); }
 #schematic-canvas.is-placing, #schematic-canvas.is-placing * { cursor: crosshair; }
 .lab-arduino-tools .lab-console { flex-shrink: 0; height: clamp(150px, 25vh, 245px); }
 .lab-arduino-tools:has(.lab-schematic[hidden]) .lab-console { flex: 1; height: auto; min-height: 0; }
-@container (max-width: 640px) {
-  .lab-drawer.is-arduino .lab-workspace { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(112px, 1fr) minmax(245px, 1.4fr); overflow: auto; }
-  .lab-arduino-tools { grid-area: 2 / 1; border-left: 0; border-top: 1px solid var(--lab-border); }
-}
-.lab-drawer.is-arduino .lab-workspace:has(.lab-schematic[hidden]):has(.lab-console[hidden]) { grid-template: minmax(0, 1fr) / minmax(0, 1fr); }
-.lab-drawer.is-arduino .lab-arduino-tools:has(> .lab-schematic[hidden]):has(> .lab-console[hidden]) { display: none; }
 @media (max-width: 780px) { body { --lab-side: 210px; } }
 @media (max-width: 760px) {
   body { --lab-content-top: 91px; }
@@ -237,4 +230,70 @@ body.has-sidebar { --lab-left: calc(var(--lab-rail) + var(--lab-side)); }
   .lab-graph-controls { max-width: calc(100% - var(--lab-rail) - 14px); flex-wrap: wrap; justify-content: center; }
   .lab-new-options { gap: 6px; padding-inline: 12px; }
   .lab-new-options button { gap: 4px; padding-inline: 5px; }
+}
+
+.lab-drawer-header {
+  position: relative;
+  z-index: 8;
+  flex: 0 0 36px;
+  height: 36px;
+  padding: 3px 8px;
+  gap: 6px;
+}
+.lab-file-meta { flex: 1 1 0; overflow: hidden; }
+.lab-drawer-header .lab-drawer-actions { flex: 0 0 auto; align-items: center; flex-wrap: nowrap; gap: 4px; }
+.lab-drawer-header .lab-drawer-actions > .lab-btn,
+.lab-drawer-header summary { min-height: 27px; padding: 2px 6px; white-space: nowrap; }
+.lab-badge { background: var(--lab-accent-surface); color: var(--lab-accent-text); border: 1px solid var(--lab-accent-border); }
+.lab-path { display: flex; align-items: center; min-width: 0; }
+.lab-path > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.lab-path-parent { color: var(--text-muted); flex: 0 1 auto; }
+.lab-path-name { flex: 0 1 auto; min-width: 0; max-width: 100%; }
+.lab-open-tab { color: #cec8c2; }
+.lab-open-tab:hover { background: #303033; }
+.lab-open-tab-close:hover { background: var(--lab-accent-surface); }
+.lab-open-tab-select { cursor: grab; }
+.lab-open-tab-select:active { cursor: grabbing; }
+.lab-tab-language { margin-inline-end: 6px; font-size: 9px; font-weight: 700; color: var(--lab-accent-text); }
+.lab-tab-language[data-language="py"] { color: #a7cdfc; }
+.lab-tab-language[data-language="html"] { color: #ffc09a; }
+.lab-tab-language[data-language="js"] { color: #f0d477; }
+.lab-tab-language[data-language="css"] { color: #b6d6f1; }
+.lab-tab-language[data-language="ino"] { color: #a2d9d4; }
+.lab-tab-language[data-language="kt"] { color: #edaea0; }
+.lab-tab-dirty { flex: 0 0 6px; height: 6px; margin-inline: 1px 5px; border-radius: 50%; background: var(--interactive-accent); }
+.lab-tab-dirty[hidden], #file-actions[hidden], #toggle-side-panel[hidden], #editor-splitter[hidden], #android-console[hidden], #android-run[hidden] { display: none; }
+.lab-tree-row:focus-visible, .lab-open-tab-select:focus-visible, .lab-open-tab-close:focus-visible,
+#editor-splitter:focus-visible { outline: 2px solid var(--interactive-accent); outline-offset: -2px; }
+#file-actions .lab-arduino-popup { width: min(230px, calc(100% - 16px)); }
+#btn-delete { color: #ffaaa6; }
+.lab-side-header { position: relative; z-index: 5; display: flex; flex-wrap: wrap; align-items: center; gap: 5px; padding: 5px 8px; border-bottom: 1px solid var(--lab-border); }
+.lab-side-header .lab-btn { min-height: 27px; padding: 3px 8px; }
+
+#code-drawer[data-side] .lab-workspace {
+  grid-template: minmax(0, 1fr) auto / minmax(0, 1fr) 8px minmax(0, var(--lab-side-pane));
+  overflow: hidden;
+}
+#code-drawer[data-side] :is(#web-preview, #arduino-tools, #android-panel) { grid-area: 1 / 3; }
+#toggle-side-panel svg { display: block; }
+#toggle-side-panel[aria-expanded="true"], #btn-arduino-schematic[aria-expanded="true"] { border-color: var(--lab-accent-border); color: var(--lab-accent-text); }
+#editor-splitter { position: relative; grid-area: 1 / 2; cursor: col-resize; touch-action: none; background: var(--lab-bar); }
+#editor-splitter::after { position: absolute; inset: 50% auto auto 50%; width: 2px; height: 24px; border-radius: 2px; transform: translate(-50%, -50%); background: var(--lab-accent-border); content: ""; }
+#editor-splitter:hover, #editor-splitter:focus-visible { background: var(--lab-accent-border); }
+#editor-splitter:is(:hover, :focus-visible)::after { background: var(--lab-accent-text); }
+.lab-drawer.is-resizing-panel iframe { pointer-events: none; }
+#code-drawer[data-side-collapsed="true"] .lab-workspace { grid-template-columns: minmax(0, 1fr) 0 0; }
+#code-drawer[data-side-collapsed="true"] :is(#web-preview, #arduino-tools, #android-panel) { display: none; }
+#android-console { grid-area: 2 / 1 / 3 / -1; height: clamp(100px, 24vh, 220px); background: #18191d; }
+
+@container (max-width: 660px) {
+  #code-drawer[data-side] .lab-workspace {
+    grid-template: minmax(110px, 1fr) 8px minmax(135px, var(--lab-stacked-pane)) auto / minmax(0, 1fr);
+    overflow: auto;
+  }
+  #code-drawer[data-side] :is(#web-preview, #arduino-tools, #android-panel) { grid-area: 3 / 1; border: 0; }
+  #code-drawer[data-side-collapsed="true"] .lab-workspace { grid-template-rows: minmax(0, 1fr) 0 0 auto; }
+  #editor-splitter { grid-area: 2 / 1; cursor: row-resize; }
+  #editor-splitter::after { width: 24px; height: 2px; }
+  #android-console { grid-area: 4 / 1; }
 }

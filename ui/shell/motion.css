@@ -1,0 +1,66 @@
+:root {
+  --lab-motion-out: cubic-bezier(0.23, 1, 0.32, 1);
+  --lab-panel-rest: scale(0.97);
+}
+
+:is(button, summary.lab-btn, .lab-control:is(select, input[type="checkbox"], input[type="radio"])) {
+  transition: transform 80ms var(--lab-motion-out), opacity 70ms var(--lab-motion-out);
+}
+
+:is(button, summary.lab-btn, .lab-control:is(select, input[type="checkbox"], input[type="radio"])):not(:disabled, [aria-disabled="true"]):active {
+  transform: scale(0.96);
+}
+
+.lab-tree-folder > summary { transition: opacity 70ms var(--lab-motion-out); }
+
+.lab-tree-folder > summary .lab-tree-icon::before {
+  transition: transform 120ms var(--lab-motion-out);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  :is(button, summary.lab-btn):not(:disabled, [aria-disabled="true"]):hover { opacity: 0.9; }
+  .lab-tree-row:hover { opacity: 0.94; }
+}
+
+:is(dialog.lab-new-dialog, dialog.lab-color-dialog, dialog.lab-updates, #lab-search-results) {
+  opacity: 0;
+  transform: var(--lab-panel-rest);
+  transition: opacity 140ms var(--lab-motion-out), transform 140ms var(--lab-motion-out);
+  transition: opacity 140ms var(--lab-motion-out), transform 140ms var(--lab-motion-out),
+    overlay 140ms allow-discrete, display 140ms allow-discrete;
+}
+
+#lab-search-results { transform-origin: center top; }
+
+:is(dialog.lab-new-dialog[open], dialog.lab-color-dialog[open], dialog.lab-updates[open], #lab-search-results:not([hidden])) {
+  opacity: 1;
+  transform: none;
+}
+
+:is(dialog.lab-new-dialog:not([open]), dialog.lab-color-dialog:not([open]), dialog.lab-updates:not([open]), #lab-search-results[hidden]) {
+  pointer-events: none;
+}
+
+:is(dialog.lab-new-dialog, dialog.lab-color-dialog, dialog.lab-updates)::backdrop {
+  opacity: 0;
+  transition: opacity 140ms var(--lab-motion-out);
+}
+
+:is(dialog.lab-new-dialog, dialog.lab-color-dialog, dialog.lab-updates)[open]::backdrop { opacity: 1; }
+:is(dialog.lab-new-dialog, dialog.lab-color-dialog, dialog.lab-updates):not([open])::backdrop { pointer-events: none; }
+
+@starting-style {
+  :is(dialog.lab-new-dialog[open], dialog.lab-color-dialog[open], dialog.lab-updates[open], #lab-search-results:not([hidden])) {
+    opacity: 0;
+    transform: var(--lab-panel-rest);
+  }
+  :is(dialog.lab-new-dialog, dialog.lab-color-dialog, dialog.lab-updates)[open]::backdrop { opacity: 0; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root { --lab-panel-rest: none; }
+  :is(button, summary.lab-btn, .lab-control:is(select, input[type="checkbox"], input[type="radio"])),
+  .lab-tree-folder > summary,
+  .lab-tree-folder > summary .lab-tree-icon::before { transition: none; }
+  :is(button, summary.lab-btn, .lab-control:is(select, input[type="checkbox"], input[type="radio"])):not(:disabled, [aria-disabled="true"]):active { transform: none; }
+}

@@ -696,14 +696,16 @@
     inspector.hidden = true;
     editingSelection = false;
     toggle.setAttribute("aria-expanded", "false");
-    toggle.textContent = "Afficher le schéma";
+    toggle.title = "Afficher le schéma";
+    toggle.setAttribute("aria-label", toggle.title);
   }
 
   function show() {
     panel.hidden = false;
     simulate.hidden = addMenu.hidden = verify.hidden = save.hidden = false;
     toggle.setAttribute("aria-expanded", "true");
-    toggle.textContent = "Masquer le schéma";
+    toggle.title = "Masquer le schéma";
+    toggle.setAttribute("aria-label", toggle.title);
     renderCanvas();
     renderControls();
     message(dirty ? "Modifications du schéma encore à enregistrer."
