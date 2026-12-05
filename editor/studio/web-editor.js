@@ -84,7 +84,7 @@ const completionTypes = {
   "module": "namespace", "property": "property", "var": "variable",
 };
 
-function createCodeEditor({ parent, language, content, position, onChange, getPath,
+function createCodeEditor({ parent, language, content, position, onChange, onPosition, getPath,
   readProjectJavaScript, openColorPicker, getArduinoHeaders = () => [] }) {
   let project;
   let disposed = false;
@@ -128,6 +128,11 @@ function createCodeEditor({ parent, language, content, position, onChange, getPa
   const source = { js: readProjectJavaScript && completeJavaScript, cpp: isCpp && arduinoCompletion(getArduinoHeaders),
     json: language === "json" && jsonCompletion(getPath), rs: rustCompletion, kt: kotlinCompletion }[language];
   const completion = autocompletion(source ? { override: [source] } : {});
+  function reportPosition(state) {
+    const head = state.selection.main.head;
+    const line = state.doc.lineAt(head);
+    onPosition(line.number, head - line.from + 1);
+  }
   const view = new EditorView({
     parent,
     state: EditorState.create({
@@ -145,6 +150,7 @@ function createCodeEditor({ parent, language, content, position, onChange, getPa
         EditorView.contentAttributes.of({ "aria-label": `Éditeur ${language.toUpperCase()} (Ctrl+Espace pour les suggestions)` }),
         EditorView.updateListener.of(update => {
           if (update.docChanged) onChange(update.state.doc.toString());
+          if (onPosition && (update.selectionSet || update.docChanged)) reportPosition(update.state);
         }),
         keymap.of([
           ...completionKeymap, ...closeBracketsKeymap,
@@ -156,6 +162,7 @@ function createCodeEditor({ parent, language, content, position, onChange, getPa
       ],
     }),
   });
+  if (onPosition) reportPosition(view.state);
   if (position) {
     view.scrollDOM.scrollTop = position.top;
     view.scrollDOM.scrollLeft = position.left;

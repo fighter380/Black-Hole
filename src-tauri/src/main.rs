@@ -30,7 +30,18 @@ fn main() {
         }
     }
 
-    tauri::Builder::default()
+    let builder = tauri::Builder::default();
+    #[cfg(any(windows, target_os = "linux", target_os = "macos"))]
+    let builder = builder.plugin(tauri_plugin_single_instance::init(|app, args, cwd| {
+        let app = app.clone();
+        tauri::async_runtime::spawn(async move {
+            if let Err(error) = external_files::handle_second_launch(app, args, cwd).await {
+                eprintln!("[Black Hole] Ouverture d’une autre instance : {error}");
+            }
+        });
+    }));
+
+    builder
         .plugin(tauri_plugin_updater::Builder::new().build())
         .plugin(tauri_plugin_dialog::init())
         .manage(python::RunningProcess::default())
@@ -46,8 +57,7 @@ fn main() {
             if let Some(path) = startup_file {
                 external_files::open_quick_file(app.handle(), path.into())?;
             } else {
-                tauri::WebviewWindowBuilder::from_config(app, &app.config().app.windows[0])?
-                    .build()?;
+                external_files::create_main_window(app.handle())?;
             }
             Ok(())
         })
@@ -61,6 +71,8 @@ fn main() {
         .invoke_handler(tauri::generate_handler![
             external_files::choose_external_file,
             external_files::quick_file,
+            external_files::open_quick_file_in_ide,
+            external_files::take_ide_external_files,
             external_files::save_external_file,
             external_files::read_external_image,
             external_files::forget_external_file,

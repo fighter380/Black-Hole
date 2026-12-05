@@ -1,6 +1,7 @@
 body {
   --lab-rail: 54px;
-  --lab-side: clamp(230px, 25vw, 340px);
+  --lab-side-default: clamp(230px, 25vw, 340px);
+  --lab-side: var(--lab-side-width, var(--lab-side-default));
   --lab-left: var(--lab-rail);
   --lab-content-top: 54px;
   --lab-panel: #1d1e22;
@@ -40,25 +41,23 @@ body.has-sidebar { --lab-left: calc(var(--lab-rail) + var(--lab-side)); }
 }
 .lab-project-title { display: flex; align-items: center; gap: 9px; min-width: 0; }
 .lab-project-title span { flex-shrink: 0; font-weight: 600; letter-spacing: -.015em; }
-.lab-project-title select { max-width: 214px; width: 100%; min-width: 0; }
-.lab-topbar > #btn-reload { justify-self: end; }
+.lab-project-title select { max-width: 214px; width: auto; min-width: 0; }
+.lab-project-title .lab-btn { flex: 0 0 auto; white-space: nowrap; }
+.lab-project-title [aria-pressed="true"] { background: var(--lab-accent-surface); border-color: var(--lab-accent-border); }
+.has-editor #btn-link-stars { display: none; }
 .lab-search-wrap > svg { position: absolute; inset: 9px auto auto 10px; width: 17px; height: 17px; color: #aaaab6; pointer-events: none; }
 .lab-search-wrap kbd { position: absolute; inset: 7px 7px auto auto; padding: 2px 5px; background: #303138; border-radius: 5px; color: #c1c0cb; font-size: 11px; pointer-events: none; }
 #lab-search { min-height: 34px; background: #24252a; border-color: var(--lab-border); border-radius: 8px; padding: 5px 63px 5px 32px; }
 #lab-search:focus { border-color: var(--interactive-accent); outline: 1px solid var(--interactive-accent); }
 .lab-search-item:hover { background: var(--lab-accent-surface); }
-.lab-graph-controls {
-  position: fixed; inset: auto auto 14px calc(var(--lab-left) + (100% - var(--lab-left)) / 2);
-  z-index: 1140; transform: translateX(-50%);
-  display: flex; padding: 6px; gap: 6px; align-items: center;
-  border: 1px solid var(--lab-border); border-radius: 16px; background: #202125f7; box-shadow: var(--shadow-s);
+.lab-link-status {
+  top: auto;
+  bottom: 16px;
+  right: 14px;
+  background: var(--lab-panel);
+  border-color: var(--lab-accent-border);
+  color: var(--lab-accent-text);
 }
-.is-files-view .lab-graph-controls {
-  inset: 9px 53px auto auto; transform: none; padding: 0;
-  border: 0; background: transparent; box-shadow: none;
-}
-.lab-graph-controls .lab-btn:is([aria-pressed="true"], .is-active) { background: var(--lab-accent-surface); border-color: var(--lab-accent-border); }
-.lab-link-status { top: auto; bottom: 72px; right: 14px; background: var(--lab-panel); border-color: var(--lab-accent-border); }
 
 .lab-drawer {
   position: fixed; inset: var(--lab-content-top) 0 0 var(--lab-left);
@@ -214,8 +213,8 @@ body.has-sidebar { --lab-left: calc(var(--lab-rail) + var(--lab-side)); }
 #schematic-canvas.is-placing, #schematic-canvas.is-placing * { cursor: crosshair; }
 .lab-arduino-tools .lab-console { flex-shrink: 0; height: clamp(150px, 25vh, 245px); }
 .lab-arduino-tools:has(.lab-schematic[hidden]) .lab-console { flex: 1; height: auto; min-height: 0; }
-@media (max-width: 780px) { body { --lab-side: 210px; } }
-@media (max-width: 760px) {
+@media (max-width: 780px) { body { --lab-side-default: 210px; } }
+@media (max-width: 900px) {
   body { --lab-content-top: 91px; }
   .lab-rail { padding-top: var(--lab-content-top); }
   .lab-topbar { grid-template-columns: minmax(0, 1fr) auto; gap: 5px; }
@@ -226,10 +225,11 @@ body.has-sidebar { --lab-left: calc(var(--lab-rail) + var(--lab-side)); }
   body.has-sidebar { --lab-left: var(--lab-rail); }
   .lab-rail-button { width: 34px; }
   .lab-project-title select { max-width: min(130px, 32vw); }
-  .is-files-view .lab-graph-controls { inset: auto 9px 9px auto; }
-  .lab-graph-controls { max-width: calc(100% - var(--lab-rail) - 14px); flex-wrap: wrap; justify-content: center; }
   .lab-new-options { gap: 6px; padding-inline: 12px; }
   .lab-new-options button { gap: 4px; padding-inline: 5px; }
+}
+@media (max-width: 400px) {
+  .lab-project-title > span { display: none; }
 }
 
 .lab-drawer-header {
@@ -284,7 +284,52 @@ body.has-sidebar { --lab-left: calc(var(--lab-rail) + var(--lab-side)); }
 .lab-drawer.is-resizing-panel iframe { pointer-events: none; }
 #code-drawer[data-side-collapsed="true"] .lab-workspace { grid-template-columns: minmax(0, 1fr) 0 0; }
 #code-drawer[data-side-collapsed="true"] :is(#web-preview, #arduino-tools, #android-panel) { display: none; }
-#android-console { grid-area: 2 / 1 / 3 / -1; height: clamp(100px, 24vh, 220px); background: #18191d; }
+#android-console { grid-area: 2 / 1 / 3 / -1; background: #18191d; }
+
+.lab-resize-handle {
+  position: relative;
+  flex: 0 0 7px;
+  background: var(--lab-bar);
+  cursor: row-resize;
+  touch-action: none;
+}
+.lab-resize-handle::after {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 26px;
+  height: 2px;
+  border-radius: 2px;
+  transform: translate(-50%, -50%);
+  background: var(--lab-accent-border);
+  content: "";
+}
+.lab-resize-handle:is(:hover, :focus-visible, .is-dragging) { background: var(--lab-accent-border); }
+.lab-resize-handle:is(:hover, :focus-visible, .is-dragging)::after { background: var(--lab-accent-text); }
+.lab-resize-handle--vertical {
+  position: fixed;
+  inset: var(--lab-content-top) auto 0 calc(var(--lab-rail) + var(--lab-side) - 4px);
+  width: 8px;
+  z-index: 1125;
+  cursor: col-resize;
+}
+.lab-resize-handle--vertical::after { width: 2px; height: 26px; }
+.is-resizing-layout iframe { pointer-events: none; }
+.is-resizing-layout { user-select: none; }
+#code-drawer.is-python #studio-console { height: var(--lab-console-size, 185px); }
+#code-drawer:not(.is-python) #studio-console-splitter { display: none; }
+#android-console { height: var(--lab-console-size, clamp(100px, 24vh, 220px)); }
+.lab-open-tab { position: relative; max-width: min(390px, 76vw); }
+.lab-open-tab[data-drop]::after {
+  position: absolute;
+  inset: 3px auto 3px -3px;
+  width: 2px;
+  border-radius: 2px;
+  background: var(--interactive-accent);
+  pointer-events: none;
+  content: "";
+}
+.lab-open-tab[data-drop="after"]::after { inset-inline: auto -3px; }
 
 @container (max-width: 660px) {
   #code-drawer[data-side] .lab-workspace {

@@ -1,0 +1,164 @@
+#map-root { overflow: hidden; background: #070709; }
+.galaxy-backdrop {
+  position: absolute;
+  inset: var(--lab-content-top) 0 0;
+  background: #070709 radial-gradient(ellipse at center, #291b10, #070709 42%);
+  pointer-events: none;
+}
+.galaxy-backdrop .sbbh-sky { opacity: .08; }
+.galaxy-backdrop .sbbh-signals { opacity: .1; }
+.galaxy-backdrop .sbbh-hubs { display: none; }
+
+.galaxy {
+  position: absolute;
+  inset: var(--lab-content-top) 0 0;
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  color: #eee8df;
+}
+.galaxy-breadcrumbs {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+  padding: 9px 14px;
+  overflow: auto hidden;
+  scrollbar-width: thin;
+  font-size: 12px;
+  white-space: nowrap;
+}
+.galaxy-breadcrumbs > * { flex: 0 0 auto; }
+.galaxy-breadcrumbs button {
+  padding: 3px 4px;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: #c9b9a7;
+  font: inherit;
+  cursor: pointer;
+}
+.galaxy-breadcrumbs button:hover { color: #ffdaab; background: #3b2c21; }
+.galaxy-breadcrumbs [aria-current] { color: #ffdaab; align-self: center; }
+.galaxy-breadcrumbs > * + *::before { content: "/"; margin-right: 7px; color: #ac9984; }
+.galaxy-viewport { position: relative; margin-bottom: 16px; }
+.galaxy-stage, .galaxy-links { position: absolute; inset: 0; width: 100%; height: 100%; }
+.galaxy-links { pointer-events: none; }
+.galaxy-links line { stroke: #f0dfc8; stroke-opacity: .3; stroke-width: 1; }
+.galaxy-links .is-manual { stroke: #efb173; stroke-opacity: .65; }
+.galaxy-node {
+  position: absolute;
+  width: 26px;
+  height: 26px;
+  display: grid;
+  place-items: center;
+  transform: translate(-50%, -50%);
+  background: transparent;
+  border: 0;
+  border-radius: 50%;
+  padding: 0;
+  color: inherit;
+  font: 500 12px/1.35 "Segoe UI", sans-serif;
+  cursor: pointer;
+}
+.galaxy-node:is(:hover, :focus-visible, .is-highlighted, .is-link-source, [aria-pressed="true"]) { z-index: 1; }
+.galaxy-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #ffe2b7;
+  opacity: var(--galaxy-energy, 1);
+}
+.galaxy-dot::after {
+  position: absolute;
+  inset: 4px;
+  border: 1px solid #efb173;
+  border-radius: 50%;
+  opacity: 0;
+  transform: scale(.85);
+  transition: opacity 130ms ease, transform 130ms ease;
+  content: "";
+}
+.galaxy-node:is(:hover, :focus-visible, .is-highlighted, .is-link-source, [aria-pressed="true"]) .galaxy-dot::after {
+  opacity: 1;
+  transform: scale(1);
+}
+.galaxy-node:is(.is-highlighted, .is-link-source) .galaxy-dot { opacity: 1; background: #ffc77f; }
+.galaxy-node--file .galaxy-dot { width: 6px; height: 6px; background: #dbd3c8; }
+.galaxy-dot[data-language="py"] { background: #83b9eb; }
+.galaxy-dot:is([data-language="html"], [data-language="htm"]) { background: #f5a380; }
+.galaxy-dot:is([data-language="js"], [data-language="ts"]) { background: #f3cb71; }
+.galaxy-dot[data-language="css"] { background: #96b1ff; }
+.galaxy-dot[data-language="ino"] { background: #76cbbb; }
+.galaxy-dot:is([data-language="kt"], [data-language="kts"]) { background: #eea8c0; }
+.galaxy-dot[data-language="md"] { background: #b6c8cf; }
+.galaxy-node--more .galaxy-dot { background: transparent; border: 1px solid #dfbe95; }
+.galaxy-label {
+  position: absolute;
+  top: calc(50% + var(--galaxy-label-offset));
+  left: 50%;
+  transform: translateX(-50%);
+  max-width: var(--galaxy-label-width);
+  padding: 2px 6px;
+  overflow: hidden;
+  border-radius: 4px;
+  background: #0c0b0ae8;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.galaxy-label small { display: block; color: #bfb3a6; font-size: 11px; }
+.galaxy-file-card {
+  position: absolute;
+  z-index: 3;
+  inset: 0 auto auto 0;
+  display: grid;
+  gap: 4px;
+  width: max-content;
+  max-width: min(290px, calc(100% - 16px));
+  padding: 10px 12px;
+  border: 1px solid #594737;
+  border-radius: 9px;
+  background: #211d1a;
+  box-shadow: 0 6px 16px #0006;
+  font-size: 12px;
+}
+.galaxy-file-card[hidden] { display: none; }
+.galaxy-file-card > :is(strong, span) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.galaxy-file-card > span { color: #cbbba9; }
+.galaxy-file-path { font-family: var(--font-monospace); }
+.galaxy-file-actions { display: flex; flex-wrap: wrap; gap: 6px; padding-top: 4px; }
+.galaxy-empty { position: absolute; bottom: 8px; width: 100%; text-align: center; color: #cbbba9; }
+.galaxy-stage.is-list {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 3px;
+  width: min(300px, calc(100% - 22px));
+  height: auto;
+  margin: 0 11px 6px;
+  padding: 5px;
+  overflow: auto;
+  border-radius: 7px;
+  background: #0d0c0bea;
+}
+.galaxy-stage.is-list .galaxy-node {
+  position: relative;
+  inset: auto !important;
+  transform: none;
+  grid-template-columns: 26px minmax(0, 1fr);
+  min-height: 34px;
+  width: 100%;
+  height: auto;
+  flex: 0 0 auto;
+  border-radius: 4px;
+  text-align: start;
+}
+.galaxy-stage.is-list .galaxy-node:hover { background: #282019; }
+.galaxy-stage.is-list .galaxy-dot::after { inset: calc(50% - 9px) auto auto 4px; width: 16px; height: 16px; }
+.galaxy-stage.is-list .galaxy-label {
+  position: static;
+  justify-self: stretch;
+  max-width: none;
+  background: none;
+  transform: none;
+}
+@media (prefers-reduced-motion: reduce) { .galaxy-dot::after { transition: none; } }

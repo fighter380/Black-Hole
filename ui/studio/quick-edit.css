@@ -1,32 +1,77 @@
 :root {
   color-scheme: dark;
   --font-monospace: Consolas, "Cascadia Mono", monospace;
-  background: #1b1c22;
-  color: #efedf7;
+  --quick-panel: #18181b;
+  --quick-border: #393430;
+  --quick-muted: #c7bcb0;
+  --quick-accent: #e8ad77;
+  background: #111113;
+  color: #f0e9e0;
   font: 13px "Segoe UI", sans-serif;
 }
 
 * { box-sizing: border-box; }
 [hidden] { display: none !important; }
 body { margin: 0; height: 100vh; display: grid; grid-template-rows: auto minmax(0, 1fr) auto; }
-header, footer { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 14px; }
-header { border-bottom: 1px solid #353443; }
-footer { border-top: 1px solid #353443; color: #c1bed0; }
+header, footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding-inline: 8px;
+  background: var(--quick-panel);
+}
+header { height: 36px; border-bottom: 1px solid var(--quick-border); }
+footer {
+  min-height: 23px;
+  border-top: 1px solid var(--quick-border);
+  color: var(--quick-muted);
+  font-size: 11px;
+}
 h1, p { margin: 0; }
-h1 { font-size: 16px; }
-.file-info { min-width: 0; }
-.file-info > * { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-#file-path { margin-top: 4px; color: #c1bed0; font-size: 12px; }
-.actions { display: flex; gap: 7px; }
-button { border: 1px solid #4a465c; border-radius: 6px; background: #292732; color: inherit; padding: 6px 10px; font: inherit; }
-button:hover:not(:disabled) { background: #3d374e; }
-#save-file:not(:disabled) { background: #5c4389; }
-button:disabled { opacity: .65; }
+h1 { min-width: 0; font-size: 12px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.file-info { display: flex; align-items: center; min-width: 0; gap: 7px; }
+.file-type {
+  padding: 2px 4px;
+  border-radius: 3px;
+  background: #30261f;
+  color: #ffdaab;
+  font: 10px var(--font-monospace);
+}
+.file-dirty { flex: 0 0 6px; height: 6px; border-radius: 50%; background: var(--quick-accent); }
+.actions, .position { display: flex; flex: 0 0 auto; align-items: center; gap: 6px; }
+.position { gap: 12px; font-variant-numeric: tabular-nums; }
+button {
+  min-height: 25px;
+  border: 1px solid var(--quick-border);
+  border-radius: 5px;
+  background: #242225;
+  color: inherit;
+  padding: 2px 7px;
+  font: inherit;
+  font-size: 11px;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background-color 70ms ease, transform 80ms ease;
+}
+button:hover:not(:disabled) { background: #343035; }
+button:active:not(:disabled) { transform: scale(.96); }
+button:focus-visible { outline: 2px solid var(--quick-accent); outline-offset: 1px; }
+#save-file.is-dirty:not(:disabled), #confirm-open button[value="save"] {
+  background: #3b2c21;
+  border-color: #9c714a;
+  color: #ffdaab;
+}
+button:disabled { color: #afa49a; cursor: default; }
 main { min-height: 0; display: flex; flex-direction: column; justify-content: center; }
 #editor:not(:empty), .cm-editor { min-height: 0; height: 100%; }
+#editor .cm-editor, #editor .cm-gutters { background-color: #151518; }
+#editor .cm-activeLine, #editor .cm-activeLineGutter { background-color: #211d19; }
+#editor .cm-editor .cm-cursor { border-color: var(--quick-accent); }
+#editor .cm-editor .cm-selectionBackground { background: #7d572f67; }
 #preview-image { min-height: 0; width: 100%; max-height: 100%; padding: 12px; object-fit: contain; }
-#status { overflow-wrap: anywhere; }
-#language { flex: 0 0 auto; }
-dialog { background: #24232c; color: inherit; border: 1px solid #4a465c; border-radius: 9px; max-width: calc(100vw - 28px); padding: 16px; }
-dialog::backdrop { background: #11101699; }
+#status { min-width: 0; overflow-wrap: anywhere; padding-block: 3px; }
+dialog { background: var(--quick-panel); color: inherit; border: 1px solid var(--quick-border); border-radius: 9px; max-width: calc(100vw - 28px); padding: 16px; }
+dialog::backdrop { background: #080708aa; }
 dialog .actions { justify-content: flex-end; margin-top: 14px; }
+@media (prefers-reduced-motion: reduce) { button { transition: none; } button:active:not(:disabled) { transform: none; } }

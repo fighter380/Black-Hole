@@ -20,7 +20,8 @@
 
 .lab-android-actions > select { flex: 1 1 120px; min-width: 0; }
 .lab-android-status { justify-content: space-between; color: var(--text-muted); font-size: 12px; }
-.lab-android-status label { white-space: nowrap; }
+.lab-android-status > * { min-width: 0; max-width: 100%; overflow-wrap: anywhere; }
+.lab-android-status label { display: inline-flex; align-items: flex-start; gap: 5px; }
 .lab-android-status input { accent-color: var(--interactive-accent); vertical-align: middle; }
 
 #android-screen {

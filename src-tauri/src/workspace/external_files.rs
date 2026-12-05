@@ -6,7 +6,7 @@ use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Mutex;
-use tauri::{Manager, WebviewUrl, WebviewWindowBuilder};
+use tauri::{Emitter, Manager, WebviewUrl, WebviewWindowBuilder};
 use tauri_plugin_dialog::DialogExt;
 
 const MAX_TEXT_BYTES: u64 = 2 * 1024 * 1024;
@@ -21,6 +21,8 @@ enum OpenedFile {
 pub(crate) struct ExternalFiles {
     files: Mutex<HashMap<(String, PathBuf), OpenedFile>>,
     pending: Mutex<HashMap<String, Result<ExternalFile, String>>>,
+    ide_pending: Mutex<Vec<ExternalFile>>,
+    ide_handoff: tauri::async_runtime::Mutex<()>,
 }
 
 #[derive(Serialize)]
@@ -141,6 +143,45 @@ pub(crate) fn open_quick_file(app: &tauri::AppHandle, path: PathBuf) -> Result<(
     Ok(())
 }
 
+pub(crate) fn create_main_window(app: &tauri::AppHandle) -> tauri::Result<tauri::WebviewWindow> {
+    let config = app
+        .config()
+        .app
+        .windows
+        .iter()
+        .find(|window| window.label == "main")
+        .ok_or(tauri::Error::WindowNotFound)?;
+    WebviewWindowBuilder::from_config(app, config)?.build()
+}
+
+fn bring_ide_forward(app: &tauri::AppHandle) -> tauri::Result<tauri::WebviewWindow> {
+    let main = match app.get_webview_window("main") {
+        Some(main) => main,
+        None => create_main_window(app)?,
+    };
+    main.show()?;
+    main.unminimize()?;
+    main.set_focus()?;
+    Ok(main)
+}
+
+#[cfg(any(windows, target_os = "linux", target_os = "macos"))]
+pub(crate) async fn handle_second_launch(
+    app: tauri::AppHandle,
+    args: Vec<String>,
+    cwd: String,
+) -> Result<(), String> {
+    if let Some(path) = args.get(1).filter(|arg| !arg.starts_with('-')) {
+        return open_quick_file(&app, PathBuf::from(cwd).join(path));
+    }
+
+    let state = app.state::<ExternalFiles>();
+    let _handoff = state.ide_handoff.lock().await;
+    bring_ide_forward(&app)
+        .map(|_| ())
+        .map_err(|error| error.to_string())
+}
+
 impl ExternalFiles {
     pub(crate) fn remove_window(&self, label: &str) {
         if let Ok(mut files) = self.files.lock() {
@@ -192,6 +233,59 @@ pub(crate) fn quick_file(
         .map_err(|error| error.to_string())?
         .remove(window.label())
         .ok_or("Aucun fichier à ouvrir.")?
+}
+
+#[tauri::command]
+pub(crate) async fn open_quick_file_in_ide(
+    window: tauri::WebviewWindow,
+    state: tauri::State<'_, ExternalFiles>,
+    path: PathBuf,
+) -> Result<(), String> {
+    if !window.label().starts_with("quick-")
+        || !matches!(
+            state
+                .files
+                .lock()
+                .map_err(|error| error.to_string())?
+                .get(&(window.label().into(), path.clone())),
+            Some(OpenedFile::Text(_))
+        )
+    {
+        return Err("Ouvre ce fichier texte dans l’éditeur rapide avant de le transférer.".into());
+    }
+
+    let _handoff = state.ide_handoff.lock().await;
+    if fs::canonicalize(&path).map_err(|error| error.to_string())? != path {
+        return Err("Le chemin du fichier a changé.".into());
+    }
+    let app = window.app_handle();
+    let file = register(&state, "main", path)?;
+    let main = bring_ide_forward(app).map_err(|error| error.to_string())?;
+    {
+        let mut pending = state
+            .ide_pending
+            .lock()
+            .map_err(|error| error.to_string())?;
+        pending.retain(|entry| entry.path != file.path);
+        pending.push(file);
+    }
+    main.emit_to("main", "external-file-ready", ())
+        .map_err(|error| error.to_string())
+}
+
+#[tauri::command]
+pub(crate) fn take_ide_external_files(
+    window: tauri::WebviewWindow,
+    state: tauri::State<'_, ExternalFiles>,
+) -> Result<Vec<ExternalFile>, String> {
+    if window.label() != "main" {
+        return Err("Seul l’IDE peut recevoir les fichiers transférés.".into());
+    }
+    let mut pending = state
+        .ide_pending
+        .lock()
+        .map_err(|error| error.to_string())?;
+    Ok(std::mem::take(&mut *pending))
 }
 
 #[tauri::command]

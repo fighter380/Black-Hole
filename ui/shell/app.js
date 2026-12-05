@@ -1,46 +1,6 @@
 const { Channel, invoke } = window.__TAURI__.core;
 
 /* ============================================================
-   1. Helpers DOM attendus par main.js
-   ============================================================ */
-Object.defineProperties(HTMLElement.prototype, {
-  doc: { get() { return this.ownerDocument; }, configurable: true },
-  win: { get() { return this.ownerDocument.defaultView; }, configurable: true },
-});
-
-HTMLElement.prototype.empty = function () { this.innerHTML = ""; return this; };
-HTMLElement.prototype.addClass = function (...classes) {
-  for (const c of classes) {
-    if (c) c.split(/\s+/).filter(Boolean).forEach((x) => this.classList.add(x));
-  }
-  return this;
-};
-HTMLElement.prototype.hide = function () { this.style.display = "none"; };
-HTMLElement.prototype.show = function () { this.style.display = ""; };
-HTMLElement.prototype.setCssProps = function (props) {
-  for (const [k, v] of Object.entries(props)) this.style.setProperty(k, v);
-};
-HTMLElement.prototype.createEl = function (tag, opts = {}) {
-  const el = this.ownerDocument.createElement(tag);
-  if (typeof opts === "string") {
-    el.textContent = opts;
-  } else if (opts) {
-    if (opts.cls) {
-      const list = Array.isArray(opts.cls) ? opts.cls : String(opts.cls).split(/\s+/);
-      list.filter(Boolean).forEach((c) => el.classList.add(c));
-    }
-    if (opts.text !== undefined) el.textContent = opts.text;
-    if (opts.attr) {
-      for (const [k, v] of Object.entries(opts.attr)) el.setAttribute(k, String(v));
-    }
-  }
-  this.appendChild(el);
-  return el;
-};
-HTMLElement.prototype.createDiv = function (opts) { return this.createEl("div", opts); };
-HTMLElement.prototype.createSpan = function (opts) { return this.createEl("span", opts); };
-
-/* ============================================================
    2. Coloration syntaxique + Autocomplétion 100 % hors-ligne
    ============================================================ */
 const editor = document.getElementById("code-editor");
@@ -410,7 +370,7 @@ editor.addEventListener("keydown", (e) => {
 });
 
 /* ============================================================
-   3. État, Studio Python/Tkinter & Modes Eco RAM
+   État du workspace et des éditeurs
    ============================================================ */
 let vaultPath = localStorage.getItem("sbbh_vault_path") || "";
 let workspaceFolders = [];
@@ -433,11 +393,11 @@ let workspaceView = localStorage.getItem("sbbh_workspace_view") === "files" ? "f
 let webPagePath = null;
 let previewTimer = null;
 let previewRequest = 0;
-let activeView = null;
+let galaxy;
+let graphBackdrop;
+let graphHighlights = [];
 let graphInitialization;
 let modalCallback = null;
-let userPaused3D = localStorage.getItem("sbbh_eco_paused") === "1";
-let liteMode = localStorage.getItem("sbbh_lite_mode") === "1";
 let graphLinkMode = false;
 let graphLinkSource = null;
 let graphLinkPending = false;
@@ -455,8 +415,6 @@ const btnRun = document.getElementById("btn-run");
 const btnDelete = document.getElementById("btn-delete");
 const btnSave = document.getElementById("btn-save");
 const btnStop = document.getElementById("btn-stop");
-const btnEco = document.getElementById("btn-eco");
-const btnLite = document.getElementById("btn-lite");
 const btnLinkStars = document.getElementById("btn-link-stars");
 const linkStarsStatus = document.getElementById("link-stars-status");
 const btnColor = document.getElementById("btn-color");
@@ -558,8 +516,35 @@ function activeDraft(path) {
 }
 
 let draggedTab;
+let tabDropTarget;
 
-function renderOpenTabs() {
+openEditorTabs.addEventListener("wheel", event => {
+  if (event.ctrlKey || event.metaKey || event.deltaX || !event.deltaY ||
+    openEditorTabs.scrollWidth <= openEditorTabs.clientWidth) return;
+  const step = event.deltaMode === 1 ? 18 : event.deltaMode === 2 ? openEditorTabs.clientWidth : 1;
+  openEditorTabs.scrollLeft += event.deltaY * step;
+  event.preventDefault();
+}, { passive: false });
+
+function markTabDropTarget(tab, side) {
+  if (tabDropTarget !== tab && tabDropTarget) delete tabDropTarget.dataset.drop;
+  tabDropTarget = tab;
+  if (tab) tab.dataset.drop = side;
+}
+
+function tabDropSide(tab, x) {
+  const bounds = tab.getBoundingClientRect();
+  return x > bounds.left + bounds.width / 2 ? "after" : "before";
+}
+
+openEditorTabs.addEventListener("dragover", event => {
+  if (!draggedTab) return;
+  const { left, right } = openEditorTabs.getBoundingClientRect();
+  if (event.clientX - left < 36) openEditorTabs.scrollLeft -= 18;
+  else if (right - event.clientX < 36) openEditorTabs.scrollLeft += 18;
+});
+
+function renderOpenTabs({ keepScroll = false } = {}) {
   openEditorTabs.replaceChildren(...[...openDocuments.values()].map(doc => {
     const path = doc.file.path;
     const name = path.split("/").pop();
@@ -577,24 +562,42 @@ function renderOpenTabs() {
       event.dataTransfer.effectAllowed = "move";
       event.dataTransfer.setData("text/plain", path);
     });
-    tab.addEventListener("dragend", () => { draggedTab = undefined; });
+    tab.addEventListener("dragend", () => {
+      draggedTab = undefined;
+      markTabDropTarget();
+    });
     tab.addEventListener("dragover", event => {
       if (!draggedTab || draggedTab === path) return;
       event.preventDefault();
       event.dataTransfer.dropEffect = "move";
+      markTabDropTarget(tab, tabDropSide(tab, event.clientX));
+    });
+    tab.addEventListener("dragleave", event => {
+      if (!tab.contains(event.relatedTarget) && tabDropTarget === tab) markTabDropTarget();
     });
     tab.addEventListener("drop", event => {
       if (!draggedTab || draggedTab === path || !openDocuments.has(draggedTab)) return;
       event.preventDefault();
-      const bounds = tab.getBoundingClientRect();
-      const after = event.clientX > bounds.left + bounds.width / 2;
+      const after = tabDropSide(tab, event.clientX) === "after";
+      const before = new Map([...openEditorTabs.children].map(element => [
+        element.dataset.path, element.getBoundingClientRect().left,
+      ]));
       const moving = [draggedTab, openDocuments.get(draggedTab)];
       const entries = [...openDocuments].filter(([key]) => key !== draggedTab);
       entries.splice(entries.findIndex(([key]) => key === path) + Number(after), 0, moving);
       openDocuments.clear();
       for (const [key, doc] of entries) openDocuments.set(key, doc);
       draggedTab = undefined;
-      renderOpenTabs();
+      markTabDropTarget();
+      renderOpenTabs({ keepScroll: true });
+      if (!matchMedia("(prefers-reduced-motion: reduce)").matches) {
+        for (const element of openEditorTabs.children) {
+          const x = before.get(element.dataset.path) - element.getBoundingClientRect().left;
+          if (x) element.animate({ transform: [`translateX(${x}px)`, "none"] }, {
+            duration: 140, easing: "cubic-bezier(.2, 0, 0, 1)",
+          });
+        }
+      }
     });
 
     const select = document.createElement("button");
@@ -625,7 +628,9 @@ function renderOpenTabs() {
     return tab;
   }));
   openEditorTabs.hidden = !openDocuments.size;
-  openEditorTabs.querySelector('[aria-current="true"]')?.scrollIntoView({ block: "nearest", inline: "nearest" });
+  if (!keepScroll) {
+    openEditorTabs.querySelector('[aria-current="true"]')?.scrollIntoView({ block: "nearest", inline: "nearest" });
+  }
 }
 
 function updateFolderPicker() {
@@ -643,7 +648,8 @@ function updateFolderPicker() {
 }
 
 function updateExplorer() {
-  explorer.update(filesList, { vaultPath, folders: vaultFolders, selectedPath: currentFile?.path });
+  const selectedPath = currentFile?.external ? undefined : currentFile?.path;
+  explorer.update(filesList, { vaultPath, folders: vaultFolders, selectedPath });
 }
 
 function showSidebarPanel(panel) {
@@ -662,11 +668,12 @@ function updateWorkspaceVisibility() {
   viewGraph.setAttribute("aria-pressed", String(!files));
   viewFiles.setAttribute("aria-pressed", String(files));
   mapRoot.inert = files;
+  document.body.classList.toggle("has-editor", !drawer.hidden);
   if (document.body.classList.contains("has-sidebar") !== sidebarOpen) {
     document.body.classList.toggle("has-sidebar", sidebarOpen);
-    requestAnimationFrame(() => activeView?.map?.resize());
   }
   fileExplorer.hidden = !sidebarOpen;
+  document.getElementById("explorer-splitter").hidden = !sidebarOpen;
   showSidebarPanel(sidebarPanel);
   filesEmpty.hidden = !files || !drawer.hidden;
   syncMapMotion();
@@ -683,7 +690,6 @@ function setWorkspaceView(view) {
     ensureGraph().then(() => {
       if (workspaceView !== "graph") return;
       refreshVaultGraph(savedGraphLinks);
-      activeView.map?.resize();
     }).catch(error => alert(String(error)));
   } else if (activeDocument()) {
     showStudio();
@@ -943,6 +949,86 @@ sideSplitter.onkeydown = event => {
   event.preventDefault();
   updateSidePanel({ [dimension]: clampPanelSize(change) });
 };
+sideSplitter.ondblclick = () => {
+  const dimension = panelSizeKey();
+  updateSidePanel({ [dimension]: dimension === "height" ? 43 : 46 });
+};
+
+function initLayoutResize(id, pane, { storage, property, vertical = false, limits }) {
+  const handle = document.getElementById(id);
+  const style = vertical ? document.body.style : pane.style;
+  const axis = vertical ? "clientX" : "clientY";
+  const size = () => Math.round(vertical ? pane.offsetWidth : pane.offsetHeight);
+  let preference = Number(localStorage.getItem(storage)) || 0;
+  let start;
+
+  function apply() {
+    if (!pane.offsetWidth) return;
+    const [min, max] = limits();
+    if (preference) style.setProperty(property, `${Math.min(max, Math.max(min, preference))}px`);
+    else style.removeProperty(property);
+    handle.setAttribute("aria-valuemin", String(min));
+    handle.setAttribute("aria-valuemax", String(max));
+    handle.setAttribute("aria-valuenow", String(size()));
+  }
+
+  function persist() {
+    if (preference) localStorage.setItem(storage, String(preference));
+    else localStorage.removeItem(storage);
+  }
+
+  handle.onpointerdown = event => {
+    if (event.button !== 0 || !event.isPrimary) return;
+    event.preventDefault();
+    handle.focus();
+    start = { at: event[axis], size: size() };
+    document.body.classList.add("is-resizing-layout");
+    handle.classList.add("is-dragging");
+    handle.setPointerCapture(event.pointerId);
+  };
+  handle.onpointermove = event => {
+    if (!start || !handle.hasPointerCapture(event.pointerId)) return;
+    const [min, max] = limits();
+    const delta = event[axis] - start.at;
+    preference = Math.min(max, Math.max(min, Math.round(start.size + (vertical ? delta : -delta))));
+    apply();
+  };
+  handle.onlostpointercapture = () => {
+    start = undefined;
+    document.body.classList.remove("is-resizing-layout");
+    handle.classList.remove("is-dragging");
+    persist();
+  };
+  handle.ondblclick = () => {
+    preference = 0;
+    persist();
+    apply();
+  };
+  handle.onkeydown = event => {
+    const [min, max] = limits();
+    const arrows = vertical ? { ArrowLeft: -16, ArrowRight: 16 } : { ArrowDown: -16, ArrowUp: 16 };
+    const next = event.key === "Home" ? min : event.key === "End" ? max : size() + arrows[event.key];
+    if (!Number.isFinite(next)) return;
+    event.preventDefault();
+    preference = Math.min(max, Math.max(min, next));
+    persist();
+    apply();
+  };
+  new ResizeObserver(apply).observe(pane);
+  window.addEventListener("resize", apply);
+}
+
+initLayoutResize("explorer-splitter", fileExplorer, {
+  storage: "sbbh_explorer_width", property: "--lab-side-width", vertical: true,
+  limits: () => [180, Math.max(180, Math.min(560, window.innerWidth - (window.innerWidth <= 560 ? 64 : 320)))],
+});
+for (const [id, name] of [["studio-console", "python"], ["android-console", "android"]]) {
+  const consolePane = document.getElementById(id);
+  initLayoutResize(`${id}-splitter`, consolePane, {
+    storage: `sbbh_${name}_console_height`, property: "--lab-console-size",
+    limits: () => [88, Math.max(88, Math.round(drawer.querySelector(".lab-workspace").clientHeight * .61))],
+  });
+}
 
 function configureStudio() {
   const paged = Boolean(activeDocument()?.page);
@@ -954,6 +1040,7 @@ function configureStudio() {
   const isPython = !paged && ["py", "md"].includes(currentFile.ext);
   drawer.classList.toggle("is-web", isWeb);
   drawer.classList.toggle("is-arduino", isArduinoProject);
+  drawer.classList.toggle("is-python", isPython);
   webTabs.hidden = !isWeb;
   webPreview.hidden = !isWeb;
   btnColor.hidden = !isWeb;
@@ -1011,21 +1098,9 @@ function syncCodeActions() {
   btnStop.hidden = isArduino || isWeb || !pythonRunning;
 }
 
-function getGraphRenderState() {
-  return {
-    initiallySuspended: workspaceView === "files" || !drawer.hidden,
-    motionEnabled: !userPaused3D && !graphLinkMode,
-  };
-}
-
 function syncMapMotion() {
-  const { initiallySuspended, motionEnabled } = getGraphRenderState();
-  activeView?.map?.setSuspended(initiallySuspended);
-  activeView?.map?.setMotion(motionEnabled);
-  btnEco.textContent = userPaused3D ? "▶ 3D" : "⏸ 3D";
-  btnEco.classList.toggle("is-active", userPaused3D);
-  btnLite.textContent = liteMode ? "⚡ Eco ON" : "⚡ Eco";
-  btnLite.classList.toggle("is-active", liteMode);
+  graphBackdrop?.setSuspended(workspaceView !== "graph" || !drawer.hidden);
+  galaxy?.setLinkMode(graphLinkMode, graphLinkSource?.path);
 }
 
 function isManualGraphLink(source, target) {
@@ -1046,13 +1121,12 @@ function finishGraphLinkMode(message = "") {
   btnLinkStars.setAttribute("aria-pressed", "false");
   updateGraphLinkStatus(message, Boolean(message));
   syncMapMotion();
-  activeView?.map?.resize();
 }
 
 function selectGraphLinkSource(file) {
   graphLinkSource = file;
   updateGraphLinkStatus(`${file.path} sélectionné. Choisis le second fichier. Si un lien existe déjà, il sera retiré du graphe.`);
-  activeView?.map?.resize();
+  syncMapMotion();
 }
 
 async function activateGraphFile(file) {
@@ -1527,102 +1601,7 @@ function openRenameModal(file = currentFile) {
   );
 }
 
-/* ============================================================
-   4. Shim de compatibilité pour charger main.js
-   ============================================================ */
-class MiniEmitter {
-  constructor() { this.map = new Map(); }
-  on(ev, cb) {
-    if (!this.map.has(ev)) this.map.set(ev, new Set());
-    this.map.get(ev).add(cb);
-    return { ev, cb };
-  }
-  trigger(ev, ...args) { this.map.get(ev)?.forEach((cb) => cb(...args)); }
-}
-
-const vaultEmitter = new MiniEmitter();
-const metaEmitter = new MiniEmitter();
-let resolvedLinksMap = {};
-let fileCacheMap = new Map();
-
-function buildObsidianApp() {
-  const leaf = {
-    view: null,
-    async setViewState() {},
-    openFile(file) { activateGraphFile(file); },
-  };
-  return {
-    scope: { register() { return {}; }, unregister() {} },
-    vault: {
-      getMarkdownFiles: () => filesList,
-      getFileByPath: (p) => filesList.find((f) => f.path === p) || null,
-      on: (ev, cb) => vaultEmitter.on(ev, cb),
-    },
-    metadataCache: {
-      get resolvedLinks() { return resolvedLinksMap; },
-      getFileCache: (f) => fileCacheMap.get(f.path) || null,
-      on: (ev, cb) => metaEmitter.on(ev, cb),
-    },
-    workspace: {
-      onLayoutReady: (cb) => setTimeout(cb, 0),
-      getLeavesOfType: () => (leaf.view ? [leaf] : []),
-      getLeaf: () => leaf,
-      revealLeaf: async () => {},
-    },
-  };
-}
-
-const obsidianShim = {
-  Plugin: class {
-    constructor(app, manifest) { this.app = app; this.manifest = manifest; }
-    async loadData() {
-      try { return JSON.parse(localStorage.getItem("sbbh_settings") || "{}"); } catch { return {}; }
-    }
-    async saveData(d) { localStorage.setItem("sbbh_settings", JSON.stringify(d)); }
-    registerView(type, factory) { this._viewFactory = factory; }
-    addRibbonIcon() {}
-    addCommand() {}
-    addSettingTab() {}
-  },
-  ItemView: class {
-    constructor(leaf) {
-      this.leaf = leaf;
-      this.app = appInstance;
-      this.contentEl = document.getElementById("map-root");
-    }
-    register() {}
-    registerEvent() {}
-    registerDomEvent(el, ev, cb) { el.addEventListener(ev, cb); }
-  },
-  PluginSettingTab: class { constructor(app, plugin) { this.app = app; this.plugin = plugin; } },
-  Setting: class {
-    setName() { return this; } setDesc() { return this; }
-    addDropdown() { return this; } addText() { return this; }
-    addTextArea() { return this; } addToggle() { return this; } addButton() { return this; }
-  },
-  Scope: class {
-    register(mods, key, cb) {
-      const fn = (e) => {
-        if (!drawer.hidden || workspaceView === "files") return;
-        if (e.key === key && cb(e) === false) e.preventDefault();
-      };
-      window.addEventListener("keydown", fn);
-      return fn;
-    }
-    unregister(fn) { window.removeEventListener("keydown", fn); }
-  },
-  Keymap: { isModEvent: (e) => !!(e && (e.ctrlKey || e.metaKey)) },
-  debounce(fn, wait) {
-    let timer = null;
-    const wrapped = (...args) => { clearTimeout(timer); timer = setTimeout(() => fn(...args), wait); };
-    wrapped.cancel = () => clearTimeout(timer);
-    return wrapped;
-  },
-  normalizePath: (p) => String(p || "").replace(/\\/g, "/").replace(/^\/+|\/+$/g, ""),
-  getAllTags: (cache) => (cache?.tags || []).map((t) => t.tag),
-};
-
-const appInstance = buildObsidianApp();
+let resolvedLinksMap = Object.create(null);
 
 function readVault(root) {
   return Promise.all([
@@ -1654,7 +1633,6 @@ function applyVault(entries, links, folders) {
     _meta: e,
   }));
   vaultFolders = folders;
-  if (entries.length > 1500 && workspaceView === "graph" && !activeView) setWorkspaceView("files");
   updateExplorer();
   savedGraphLinks = links;
   if (workspaceView === "graph") refreshVaultGraph(links);
@@ -1674,18 +1652,11 @@ function refreshVaultGraph(links) {
     byName.set(f.path.toLowerCase(), f.path);
   });
 
-  resolvedLinksMap = {};
-  fileCacheMap = new Map();
+  resolvedLinksMap = Object.create(null);
 
   for (const f of filesList) {
     const m = f._meta;
-    fileCacheMap.set(f.path, {
-      frontmatter: { title: m.title },
-      tags: m.tags.map((t) => ({ tag: "#" + t })),
-      // The graph treats headings as ideas. Python symbols stay available in search.
-      headings: f.ext === "md" ? m.headings.map((h) => ({ level: 2, heading: h })) : [],
-    });
-    const targets = {};
+    const targets = Object.create(null);
     for (const link of m.links) {
       const targetPath = byName.get(link.toLowerCase());
       if (targetPath && targetPath !== f.path) targets[targetPath] = 1;
@@ -1695,7 +1666,7 @@ function refreshVaultGraph(links) {
 
   graphManualLinks = new Map();
   for (const [source, target] of links.manual) {
-    if (source !== target && fileCacheMap.has(source) && fileCacheMap.has(target)) {
+    if (source !== target && resolvedLinksMap[source] && resolvedLinksMap[target]) {
       const [first, second] = source < target ? [source, target] : [target, source];
       if (!graphManualLinks.has(first)) graphManualLinks.set(first, new Set());
       graphManualLinks.get(first).add(second);
@@ -1706,10 +1677,7 @@ function refreshVaultGraph(links) {
     if (resolvedLinksMap[source]) delete resolvedLinksMap[source][target];
     if (resolvedLinksMap[target]) delete resolvedLinksMap[target][source];
   }
-  if (workspaceView === "graph" && activeView) {
-    vaultEmitter.trigger("create");
-    activeView.refresh();
-  }
+  galaxy?.update(vaultPath, filesList, vaultFolders, resolvedLinksMap);
 }
 
 /* ============================================================
@@ -1751,21 +1719,6 @@ document.getElementById("modal-input").addEventListener("keydown", (e) => {
     if (!drawer.hidden) focusActiveEditor();
   }
 });
-
-btnEco.onclick = () => {
-  userPaused3D = !userPaused3D;
-  localStorage.setItem("sbbh_eco_paused", userPaused3D ? "1" : "0");
-  syncMapMotion();
-};
-
-btnLite.onclick = () => {
-  if (fileOperation || ArduinoSchematic.isSaving) return;
-  if ((hasUnsavedDocuments() || ArduinoSchematic.hasUnsavedChanges) &&
-      !confirm("Changer de mode graphique sans enregistrer les modifications ?")) return;
-  liteMode = !liteMode;
-  localStorage.setItem("sbbh_lite_mode", liteMode ? "1" : "0");
-  location.reload();
-};
 
 btnLinkStars.onclick = () => {
   if (fileOperation || graphLinkPending) return;
@@ -1925,7 +1878,6 @@ async function switchFolder(newPath) {
     openDocuments.clear();
     renderOpenTabs();
     vaultPath = newPath;
-    if (entries.length > 1500) setWorkspaceView("files");
     androidStudio.workspaceChanged();
     workspaceFolders = [...new Set([...workspaceFolders, newPath])];
     localStorage.setItem("sbbh_workspace_folders", JSON.stringify(workspaceFolders));
@@ -2020,6 +1972,41 @@ async function editExternalFile(external) {
   await openFileInStudio(doc.file);
 }
 
+let receivingExternalFiles = false;
+let externalFilesRequested = false;
+let externalFilesRetry;
+const externalFilesToOpen = [];
+
+async function receiveExternalFiles() {
+  externalFilesRequested = true;
+  if (receivingExternalFiles || externalFilesRetry) return;
+  if (fileOperation) {
+    externalFilesRetry = setTimeout(() => {
+      externalFilesRetry = undefined;
+      receiveExternalFiles();
+    }, 120);
+    return;
+  }
+  receivingExternalFiles = true;
+  try {
+    if (externalFilesRequested) {
+      externalFilesRequested = false;
+      externalFilesToOpen.push(...await invoke("take_ide_external_files"));
+    }
+    while (!fileOperation && externalFilesToOpen.length) await editExternalFile(externalFilesToOpen.shift());
+  } catch (error) {
+    console.error("[Black Hole] Ouverture d’un fichier dans l’IDE", error);
+  } finally {
+    receivingExternalFiles = false;
+    if (externalFilesRequested || externalFilesToOpen.length) {
+      externalFilesRetry = setTimeout(() => {
+        externalFilesRetry = undefined;
+        receiveExternalFiles();
+      }, 120);
+    }
+  }
+}
+
 document.getElementById("btn-open-external-file").onclick = () => chooseExternalFile();
 document.getElementById("btn-open-file-sidebar").onclick = () => chooseExternalFile();
 document.getElementById("btn-open-file-full-editor").onclick = () => chooseExternalFile(false);
@@ -2028,7 +2015,6 @@ workspacePicker.onchange = async () => {
   workspacePicker.value = vaultPath;
   if (path) await switchFolder(path);
 };
-document.getElementById("btn-reload").onclick = () => reloadVault().catch(err => alert(String(err)));
 btnRun.onclick = runCurrentCode;
 btnStop.onclick = () => invoke("stop_python").catch(err => alert(String(err)));
 document.getElementById("btn-clear-console").onclick = () => {
@@ -2093,7 +2079,13 @@ drawerPath.onclick = (event) => {
 function setSearchResultsVisible(visible) {
   searchResults.inert = !visible;
   searchResults.hidden = !visible;
+  if (!visible) window.highlightNodes([]);
 }
+
+window.highlightNodes = paths => {
+  graphHighlights = [...paths];
+  galaxy?.highlightNodes(graphHighlights);
+};
 
 function showSearchMatches() {
   const q = searchInput.value.trim().toLowerCase();
@@ -2119,6 +2111,7 @@ function showSearchMatches() {
     };
     searchResults.appendChild(btn);
   }
+  window.highlightNodes(matches.map(file => file.path));
   setSearchResultsVisible(true);
 }
 
@@ -2136,7 +2129,10 @@ document.addEventListener("black-hole-language-change", () => {
 window.addEventListener("keydown", (e) => {
   if (e.defaultPrevented || window.BlackHoleSplash?.isOpen || !document.getElementById("lab-modal").hidden || colorDialog.open || newMenu.open || BlackHoleTools.isOpen
       || document.querySelector("dialog[open]")) return;
-  if (e.key === "F2" && !drawer.hidden) {
+  if (e.key === "F5") {
+    e.preventDefault();
+    reloadVault().catch(error => alert(String(error)));
+  } else if (e.key === "F2" && !drawer.hidden) {
     e.preventDefault();
     openRenameModal();
   } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
@@ -2166,11 +2162,13 @@ window.addEventListener("keydown", (e) => {
     finishGraphLinkMode();
   } else if (e.key === "Escape" && !e.defaultPrevented && !drawer.hidden && acPopup.hidden) {
     if (workspaceView === "graph") closeDrawer();
+  } else if (e.key === "Escape" && workspaceView === "graph" && galaxy?.escape()) {
+    e.preventDefault();
   }
 });
 
 /* ============================================================
-   6. Boot + optimisation agressive GPU/RAM sur main.js
+   Démarrage du workspace et du graphe
    ============================================================ */
 const cloudSync = BlackHoleSync.start({
   getRoot: () => vaultPath,
@@ -2201,6 +2199,8 @@ document.addEventListener("black-hole-vault-change", () => cloudSync.request());
   localStorage.setItem("sbbh_workspace_folders", JSON.stringify(workspaceFolders));
   updateFolderPicker();
   await reloadVault().catch(error => alert(String(error)));
+  await window.__TAURI__.event.listen("external-file-ready", receiveExternalFiles);
+  await receiveExternalFiles();
   if (workspaceView === "graph") await ensureGraph();
   splash?.finish();
 })().catch(error => {
@@ -2210,7 +2210,7 @@ document.addEventListener("black-hole-vault-change", () => cloudSync.request());
 
 function ensureGraph() {
   if (!graphInitialization) {
-    graphInitialization = initializeGraph().catch(error => {
+    graphInitialization = Promise.resolve().then(initializeGraph).catch(error => {
       graphInitialization = undefined;
       throw error;
     });
@@ -2218,62 +2218,39 @@ function ensureGraph() {
   return graphInitialization;
 }
 
-async function initializeGraph() {
-  let mainSource = await fetch("./graph/black-hole-map.js").then((r) => r.text());
-
-  // Optimisations RAM & GPU en mémoire (sans toucher à main.js sur disque) :
-  // 1) Texture ciel 1024x512 au lieu de 4096x2048
-  // 2) Framebuffers 8-bit au lieu de 16-bit float (divise par 2 la VRAM bloom)
-  // 3) Moins d'étapes de raymarching + résolution interne réduite + plafond 30 FPS au repos
-  mainSource = mainSource
-    .replace(
-      'N?Et(N,"idea"):Et(i.filter(R=>R.region===a.name).length,"page")',
-      'Et(i.filter(R=>R.region===a.name).length,"fichier")+(N?" · "+Et(N,"idée"):"")'
-    )
-    .replace(
-      'let Y=O===z||F===z;l.beginPath(),l.moveTo(R[O].x,R[O].y),l.lineTo(R[F].x,R[F].y),l.strokeStyle=Y?"#ffffff":"#bdbdbd",l.globalAlpha=U*(Y?.62:z===null?.075:.035),l.lineWidth=Y?1.1:.55',
-      'let Y=O===z||F===z,manual=isManualGraphLink(i[O].path,i[F].path);l.beginPath(),l.moveTo(R[O].x,R[O].y),l.lineTo(R[F].x,R[F].y),l.strokeStyle=manual?"#c795ff":Y?"#ffffff":"#bdbdbd",l.globalAlpha=U*(manual?.72:Y?.62:z===null?.075:.035),l.lineWidth=manual?1.6:Y?1.1:.55'
-    )
-    .replace(
-      "l.arc(U.x,U.y,xe,0,Math.PI*2),l.fill()}let F=Q",
-      'l.arc(U.x,U.y,xe,0,Math.PI*2),l.fill();if(isGraphLinkSource(i[U.i].path)){l.globalAlpha=.95,l.strokeStyle="#c795ff",l.lineWidth=1.5,l.beginPath(),l.arc(U.x,U.y,xe+5,0,Math.PI*2),l.stroke()}}let F=Q'
-    )
-    .replace("P.width=4096,P.height=2048", "P.width=1024,P.height=512")
-    .replace('r=!!e.getExtension("EXT_color_buffer_float")', "r=!1")
-    .replace("y.steps=t.region?176:136", "y.steps=t.region?84:64")
-    .replace(
-      "Math.min(window.devicePixelRatio||1,1.5,Math.sqrt(145e4/Math.max(1,B*w)))",
-      "Math.min(0.8,Math.sqrt(50e4/Math.max(1,B*w)))"
-    )
-    .replace(
-      "Math.min(window.devicePixelRatio||1,Math.sqrt(6e6/Math.max(1,u*D)))",
-      "Math.min(0.8,Math.sqrt(6e5/Math.max(1,u*D)))"
-    )
-    .replace("this.map=Bt(this.host,n,{readingPanel:!1,", "this.map=Bt(this.host,n,{...getGraphRenderState(),readingPanel:!1,");
-
-  // Mode Eco RAM : désactive totalement les 2 contextes WebGL2 et utilise le rendu 2D natif de main.js
-  if (liteMode) {
-    mainSource = mainSource
-      .replace("Ae=Ht(C,Le)", "Ae=null")
-      .replace('ve=Ut(Z,Le,a??g.createElement("canvas"))', "ve=null");
-  }
-
-  const mod = { exports: {} };
-  const runner = new Function("require", "module", "exports", "isManualGraphLink", "isGraphLinkSource", "getGraphRenderState", mainSource);
-  runner((name) => {
-    if (name === "obsidian") return obsidianShim;
-    throw new Error("Module inconnu : " + name);
-  }, mod, mod.exports, isManualGraphLink, path => graphLinkMode && graphLinkSource?.path === path, getGraphRenderState);
-
-  const PluginClass = mod.exports.default;
-  const plugin = new PluginClass(appInstance, { id: "second-brain-black-hole" });
-  await plugin.onload();
-
-  const leaf = appInstance.workspace.getLeaf("tab");
-  activeView = plugin._viewFactory(leaf);
-  leaf.view = activeView;
-  await activeView.onOpen();
-
+function initializeGraph() {
+  const decor = document.createElement("div");
+  decor.className = "galaxy-backdrop";
+  decor.setAttribute("aria-hidden", "true");
+  mapRoot.prepend(decor);
+  galaxy = BlackHoleGalaxy.create({
+    host: mapRoot,
+    decor,
+    onOpen: openFileInStudio,
+    onLink(file, start) {
+      if (!start) return activateGraphFile(file);
+      if (fileOperation || graphLinkPending) return;
+      graphLinkMode = true;
+      btnLinkStars.setAttribute("aria-pressed", "true");
+      selectGraphLinkSource(file);
+    },
+    onExplore(path) {
+      setWorkspaceView("files");
+      sidebarOpen = true;
+      showSidebarPanel("files");
+      updateWorkspaceVisibility();
+      explorer.revealFolder(path);
+    },
+    isManualLink: isManualGraphLink,
+  });
+  refreshVaultGraph(savedGraphLinks);
+  galaxy.highlightNodes(graphHighlights);
   syncMapMotion();
-  window.addEventListener("resize", () => activeView.onResize());
+  createGalaxyBackdrop(decor, workspaceView !== "graph" || !drawer.hidden)
+    .then(backdrop => {
+      graphBackdrop = backdrop;
+      syncMapMotion();
+      window.addEventListener("pagehide", () => backdrop.destroy(), { once: true });
+    })
+    .catch(error => console.warn("[Black Hole] Fond du graphe", error));
 }

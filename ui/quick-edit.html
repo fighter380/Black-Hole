@@ -12,25 +12,38 @@
 <body>
   <header>
     <div class="file-info">
+      <span id="file-type" class="file-type" hidden></span>
       <h1 id="file-name">Édition rapide</h1>
-      <p id="file-path"></p>
+      <span id="file-dirty" class="file-dirty" title="Modifications non enregistrées" aria-hidden="true" hidden></span>
     </div>
     <div class="actions">
       <button id="save-file" type="button" title="Enregistrer (Ctrl+S)" hidden>Enregistrer</button>
-      <button id="close-file" type="button" title="Fermer (Ctrl+W)">Fermer</button>
+      <button id="open-in-ide" type="button" hidden>Ouvrir dans l’IDE</button>
     </div>
   </header>
   <main>
     <div id="editor"></div>
     <img id="preview-image" alt="" hidden />
   </main>
-  <footer><p id="status" role="status">Ouverture…</p><span id="language"></span></footer>
+  <footer>
+    <p id="status" role="status">Ouverture…</p>
+    <div class="position"><span id="cursor-position"></span><span id="language"></span></div>
+  </footer>
   <dialog id="confirm-close" aria-labelledby="confirm-title">
     <form method="dialog">
       <p id="confirm-title">Fermer sans enregistrer les modifications ?</p>
       <div class="actions">
         <button type="submit" value="cancel" autofocus>Continuer à modifier</button>
         <button type="submit" value="discard">Fermer sans enregistrer</button>
+      </div>
+    </form>
+  </dialog>
+  <dialog id="confirm-open" aria-labelledby="confirm-open-title">
+    <form method="dialog">
+      <p id="confirm-open-title">Enregistrer les modifications avant d’ouvrir le fichier dans l’IDE ?</p>
+      <div class="actions">
+        <button type="submit" value="cancel" autofocus>Annuler</button>
+        <button type="submit" value="save">Enregistrer et ouvrir</button>
       </div>
     </form>
   </dialog>

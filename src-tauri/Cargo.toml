@@ -20,3 +20,6 @@ uuid = { version = "1", features = ["v4"] }
 tempfile = "3"
 base64 = "0.22"
 sha2 = "0.10"
+
+[target.'cfg(any(windows, target_os = "linux", target_os = "macos"))'.dependencies]
+tauri-plugin-single-instance = "2.5.5"

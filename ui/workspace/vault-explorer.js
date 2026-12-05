@@ -39,6 +39,7 @@
     let previousVaultPath;
     let previousSelectedPath;
     let activePath;
+    const renderChildren = new WeakMap();
 
     function makeRow(tag, name, depth) {
       const row = doc.createElement(tag);
@@ -73,6 +74,7 @@
           renderBranch(subfolders, children, path + "/", depth + 1, expanded);
         };
         if (folder.open) showChildren();
+        renderChildren.set(folder, showChildren);
         folder.append(summary, children);
         folders.set(path, folder);
         folder.addEventListener("toggle", () => {
@@ -184,7 +186,21 @@
       previousSelectedPath = selectedPath;
     }
 
-    return { update };
+    function revealFolder(path) {
+      let folder;
+      const segments = path ? path.split("/") : [];
+      for (let depth = 1; depth <= segments.length; depth++) {
+        folder = folders.get(segments.slice(0, depth).join("/"));
+        if (!folder) return;
+        folder.open = true;
+        renderChildren.get(folder)();
+      }
+      const row = folder?.firstElementChild ?? host.querySelector(":scope > .lab-tree-file");
+      row?.scrollIntoView({ block: "nearest" });
+      row?.focus({ preventScroll: true });
+    }
+
+    return { update, revealFolder };
   }
 
   window.VaultExplorer = { create };

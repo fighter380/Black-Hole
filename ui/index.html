@@ -5,6 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Second Brain Black Hole — Code Lab</title>
   <link rel="stylesheet" href="graph/black-hole-map.css" />
+  <link rel="stylesheet" href="graph/galaxy.css" />
   <link rel="stylesheet" href="shell/app.css" />
   <link rel="stylesheet" href="shell/workbench.css" />
   <link rel="stylesheet" href="shell/splash.css" />
@@ -46,20 +47,15 @@
   <header class="lab-topbar">
     <div class="lab-project-title"><span>Black Hole</span>
       <select id="workspace-folders" class="lab-control" aria-label="Dossiers enregistrés"></select>
+      <button id="open-new-menu" class="lab-btn" type="button">＋ Nouveau</button>
+      <button id="btn-link-stars" class="lab-btn lab-graph-only" type="button" aria-pressed="false" title="Relier ou délier deux fichiers">Relier</button>
     </div>
     <div class="lab-search-wrap">
       <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="10.5" cy="10.5" r="6"/><path d="m15 15 5 5"/></svg><input id="lab-search" type="search" aria-label="Rechercher un code ou une note" title="Rechercher (Ctrl+K)" placeholder="Rechercher…" autocomplete="off" />
       <kbd aria-hidden="true">Ctrl+K</kbd>
       <div id="lab-search-results" class="lab-search-results" hidden inert></div>
     </div>
-    <button id="btn-reload" class="lab-btn" type="button" title="Rescanner les fichiers" aria-label="Rescanner les fichiers">↻</button>
   </header>
-  <div class="lab-graph-controls" role="group" aria-label="Actions principales">
-    <button id="open-new-menu" class="lab-btn" type="button">＋ Nouveau</button>
-    <button id="btn-link-stars" class="lab-btn lab-graph-only" type="button" aria-pressed="false" title="Relier ou délier deux fichiers">Relier</button>
-    <button id="btn-lite" class="lab-btn lab-graph-only" type="button" title="Basculer en mode léger">⚡ Éco</button>
-    <button id="btn-eco" class="lab-btn lab-graph-only" type="button" title="Mettre en pause l’animation">⏸ 3D</button>
-  </div>
   <div id="link-stars-status" class="lab-link-status" role="status" hidden></div>
 
   <aside id="file-explorer" class="lab-explorer" aria-labelledby="file-explorer-title" hidden>
@@ -95,6 +91,7 @@
       </div>
     </section>
   </aside>
+  <div id="explorer-splitter" class="lab-resize-handle lab-resize-handle--vertical" role="separator" aria-label="Largeur du panneau latéral" aria-controls="file-explorer" aria-orientation="vertical" tabindex="0" hidden></div>
 
   <main id="files-empty" class="lab-files-empty" hidden>
     <h2>Ouvre un fichier</h2>
@@ -234,6 +231,7 @@
         </section>
       </section>
       <section id="android-console" class="lab-android-console" hidden aria-label="Logs Android">
+        <div id="android-console-splitter" class="lab-resize-handle" role="separator" aria-label="Hauteur de la console Android" aria-controls="android-console" aria-orientation="horizontal" tabindex="0"></div>
         <nav class="lab-android-actions" aria-label="Sorties Android">
           <button id="android-build-tab" class="lab-btn" type="button" aria-pressed="true">Compilation</button>
           <button id="android-log-tab" class="lab-btn" type="button" aria-pressed="false">Logcat</button>
@@ -241,6 +239,7 @@
         <pre id="android-output" tabindex="0" aria-label="Sortie Android"></pre>
       </section>
       <div id="studio-console" class="lab-console">
+        <div id="studio-console-splitter" class="lab-resize-handle" role="separator" aria-label="Hauteur de la sortie Python" aria-controls="studio-console" aria-orientation="horizontal" tabindex="0"></div>
         <nav id="arduino-console-controls" class="lab-console-tabs lab-arduino-tabs" aria-label="Panneaux Arduino" hidden>
           <button id="arduino-build-tab" class="lab-btn" type="button" aria-pressed="true">Compilation</button>
           <button id="arduino-serial-tab" class="lab-btn" type="button" aria-pressed="false">Série</button>
@@ -465,6 +464,8 @@
   <script src="studio/color-picker.js"></script>
   <script src="studio/web-preview.js"></script>
   <script src="workspace/vault-explorer.js"></script>
+  <script src="graph/backdrop.js"></script>
+  <script src="graph/galaxy.js"></script>
   <script src="workspace/git-panel.js"></script>
   <script src="editor/web-editor.js"></script>
   <script src="arduino/arduino-serial.js"></script>
