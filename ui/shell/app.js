@@ -680,6 +680,13 @@ function setWorkspaceView(view) {
   updateWorkspaceVisibility();
 }
 
+function showFilesView() {
+  workspaceView = "files";
+  sidebarOpen = true;
+  sidebarPanel = "files";
+  updateWorkspaceVisibility();
+}
+
 function activeEditorContent() {
   return codeMirrorEditor ? codeMirrorEditor.value() : editor.value;
 }
@@ -1667,10 +1674,7 @@ document.getElementById("btn-new-directory").onclick = () => {
   openModal("Nouveau dossier", "Chemin relatif dans le dossier actif.", "nouveau-dossier", async path => {
     await invoke("create_vault_directory", { vaultPath, relPath: path.replace(/\\/g, "/") });
     await reloadVault();
-    setWorkspaceView("files");
-    sidebarOpen = true;
-    showSidebarPanel("files");
-    updateWorkspaceVisibility();
+    showFilesView();
   });
 };
 
@@ -1710,7 +1714,10 @@ function syncFolderControls() {
 }
 
 async function switchFolder(newPath) {
-  if (newPath === vaultPath) return true;
+  if (newPath === vaultPath) {
+    showFilesView();
+    return true;
+  }
   if (fileOperation || gitPanel.busy || pythonRunning || arduinoCompiling || ArduinoSchematic.isSaving || androidStudio.busy) {
     alert("Attends la fin de l’opération en cours avant de changer de dossier.");
     return false;
@@ -1744,6 +1751,7 @@ async function switchFolder(newPath) {
     updateFolderPicker();
     searchInput.value = "";
     applyVault(listing);
+    showFilesView();
     folderLoadMessage.textContent = "";
     showFilesPrompt();
     cloudSync.request();
@@ -1765,10 +1773,7 @@ async function chooseFolder() {
   syncFolderControls();
   try {
     const path = await invoke("choose_vault_folder");
-    if (path && await switchFolder(path)) {
-      setWorkspaceView("files");
-      return true;
-    }
+    if (path) return await switchFolder(path);
   } catch (error) {
     alert(String(error));
   } finally {
@@ -1893,12 +1898,7 @@ viewDashboard.onclick = () => {
   setWorkspaceView("dashboard");
   document.getElementById("dashboard-title").focus();
 };
-viewFiles.onclick = () => {
-  setWorkspaceView("files");
-  sidebarOpen = true;
-  showSidebarPanel("files");
-  updateWorkspaceVisibility();
-};
+viewFiles.onclick = showFilesView;
 viewGit.onclick = () => {
   sidebarOpen = workspaceView !== "files" || !(sidebarOpen && sidebarPanel === "git");
   setWorkspaceView("files");
