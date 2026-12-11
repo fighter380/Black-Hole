@@ -380,6 +380,9 @@ try {
 } catch {}
 let sidebarPanel = localStorage.getItem("sbbh_sidebar_panel") === "git" ? "git" : "files";
 let choosingFolder = false;
+let folderSwitching = false;
+let vaultReadRevision = 0;
+let vaultSearch = {};
 let filesList = [];
 let vaultFolders = [];
 let currentFile = null;
@@ -389,22 +392,11 @@ let pythonRunning = false;
 let arduinoCompiling = false;
 const ARDUINO_EXTENSIONS = new Set(["ino", "cpp", "h", "hpp", "c"]);
 const openDocuments = new Map();
-let workspaceView = localStorage.getItem("sbbh_workspace_view") === "files" ? "files" : "graph";
+let workspaceView = "files";
 let webPagePath = null;
 let previewTimer = null;
 let previewRequest = 0;
-let galaxy;
-let graphBackdrop;
-let graphHighlights = [];
-let graphInitialization;
 let modalCallback = null;
-let graphLinkMode = false;
-let graphLinkSource = null;
-let graphLinkPending = false;
-let graphLinkTimer;
-let graphManualLinks = new Map();
-let savedGraphLinks = { manual: [], hidden: [] };
-let graphLinksRevision = 0;
 
 const drawer = document.getElementById("code-drawer");
 const drawerPath = document.getElementById("drawer-path");
@@ -415,8 +407,6 @@ const btnRun = document.getElementById("btn-run");
 const btnDelete = document.getElementById("btn-delete");
 const btnSave = document.getElementById("btn-save");
 const btnStop = document.getElementById("btn-stop");
-const btnLinkStars = document.getElementById("btn-link-stars");
-const linkStarsStatus = document.getElementById("link-stars-status");
 const btnColor = document.getElementById("btn-color");
 const btnArduinoCli = document.getElementById("btn-arduino-cli");
 const btnArduinoUpload = document.getElementById("btn-arduino-upload");
@@ -438,13 +428,16 @@ const codeMirrorEditorHost = document.getElementById("web-editor-host");
 const fileActions = document.getElementById("file-actions");
 const sideToggle = document.getElementById("toggle-side-panel");
 const sideSplitter = document.getElementById("editor-splitter");
-const viewGraph = document.getElementById("view-graph");
+const viewDashboard = document.getElementById("view-dashboard");
+const dashboard = document.getElementById("project-dashboard");
 const viewFiles = document.getElementById("view-files");
 const viewGit = document.getElementById("view-git");
-let sidebarOpen = workspaceView === "files";
-const mapRoot = document.getElementById("map-root");
+let sidebarOpen = true;
 const fileExplorer = document.getElementById("file-explorer");
 const workspacePicker = document.getElementById("workspace-folders");
+const openNewMenu = document.getElementById("open-new-menu");
+const folderLoadMessage = document.getElementById("folder-load-message");
+const folderLoadProgress = document.getElementById("folder-load-progress");
 const folderAdd = document.getElementById("btn-add-folder");
 const folderButton = document.getElementById("btn-vault");
 const vaultTree = document.getElementById("vault-tree");
@@ -645,6 +638,7 @@ function updateFolderPicker() {
   workspacePicker.value = vaultPath;
   workspacePicker.title = vaultPath;
   gitPanel.useFolder(vaultPath);
+  syncFolderControls();
 }
 
 function updateExplorer() {
@@ -658,44 +652,32 @@ function showSidebarPanel(panel) {
   const git = panel === "git";
   document.getElementById("file-explorer-title").textContent = git ? "Git" : "Explorateur";
   vaultTree.hidden = git;
-  gitPanel.show(git && sidebarOpen);
-  viewGit.setAttribute("aria-pressed", String(git && sidebarOpen));
+  const visible = git && sidebarOpen && workspaceView === "files";
+  gitPanel.show(visible);
+  viewGit.setAttribute("aria-pressed", String(visible));
 }
 
 function updateWorkspaceVisibility() {
   const files = workspaceView === "files";
+  const showSidebar = files && sidebarOpen;
   document.body.classList.toggle("is-files-view", files);
-  viewGraph.setAttribute("aria-pressed", String(!files));
+  document.body.classList.toggle("is-dashboard-view", !files);
+  document.body.classList.toggle("has-editor", files && !drawer.hidden);
+  document.body.classList.toggle("has-sidebar", showSidebar);
   viewFiles.setAttribute("aria-pressed", String(files));
-  mapRoot.inert = files;
-  document.body.classList.toggle("has-editor", !drawer.hidden);
-  if (document.body.classList.contains("has-sidebar") !== sidebarOpen) {
-    document.body.classList.toggle("has-sidebar", sidebarOpen);
-  }
-  fileExplorer.hidden = !sidebarOpen;
-  document.getElementById("explorer-splitter").hidden = !sidebarOpen;
+  viewDashboard.setAttribute("aria-pressed", String(!files));
+  dashboard.hidden = files;
+  drawer.inert = !files;
+  fileExplorer.hidden = !showSidebar;
+  document.getElementById("explorer-splitter").hidden = !showSidebar;
   showSidebarPanel(sidebarPanel);
   filesEmpty.hidden = !files || !drawer.hidden;
-  syncMapMotion();
 }
 
 function setWorkspaceView(view) {
   if (view === workspaceView) return;
-  if (graphLinkMode && !graphLinkPending) finishGraphLinkMode();
   workspaceView = view;
-  sidebarOpen = view === "files";
-  localStorage.setItem("sbbh_workspace_view", view);
-  if (view === "graph") {
-    closeDrawer();
-    ensureGraph().then(() => {
-      if (workspaceView !== "graph") return;
-      refreshVaultGraph(savedGraphLinks);
-    }).catch(error => alert(String(error)));
-  } else if (activeDocument()) {
-    showStudio();
-  } else {
-    updateWorkspaceVisibility();
-  }
+  updateWorkspaceVisibility();
 }
 
 function activeEditorContent() {
@@ -1098,70 +1080,6 @@ function syncCodeActions() {
   btnStop.hidden = isArduino || isWeb || !pythonRunning;
 }
 
-function syncMapMotion() {
-  graphBackdrop?.setSuspended(workspaceView !== "graph" || !drawer.hidden);
-  galaxy?.setLinkMode(graphLinkMode, graphLinkSource?.path);
-}
-
-function isManualGraphLink(source, target) {
-  const [first, second] = source < target ? [source, target] : [target, source];
-  return graphManualLinks.get(first)?.has(second) ?? false;
-}
-
-function updateGraphLinkStatus(message, temporary = false) {
-  clearTimeout(graphLinkTimer);
-  linkStarsStatus.hidden = !message;
-  linkStarsStatus.textContent = message;
-  if (temporary) graphLinkTimer = setTimeout(() => { linkStarsStatus.hidden = true; }, 4200);
-}
-
-function finishGraphLinkMode(message = "") {
-  graphLinkMode = false;
-  graphLinkSource = null;
-  btnLinkStars.setAttribute("aria-pressed", "false");
-  updateGraphLinkStatus(message, Boolean(message));
-  syncMapMotion();
-}
-
-function selectGraphLinkSource(file) {
-  graphLinkSource = file;
-  updateGraphLinkStatus(`${file.path} sélectionné. Choisis le second fichier. Si un lien existe déjà, il sera retiré du graphe.`);
-  syncMapMotion();
-}
-
-async function activateGraphFile(file) {
-  if (!graphLinkMode) return openFileInStudio(file);
-  if (graphLinkPending || fileOperation) return;
-  if (!graphLinkSource) {
-    selectGraphLinkSource(file);
-    return;
-  }
-
-  const source = graphLinkSource.path;
-  const target = file.path;
-  if (source === target) {
-    updateGraphLinkStatus("Choisis une autre étoile pour terminer le lien.");
-    return;
-  }
-  const linked = !(resolvedLinksMap[source]?.[target] || resolvedLinksMap[target]?.[source]);
-
-  graphLinkPending = true;
-  btnLinkStars.disabled = true;
-  const root = vaultPath;
-  try {
-    const links = await invoke("set_graph_link", { vaultPath: root, source, target, linked });
-    if (root !== vaultPath) return;
-    graphLinksRevision++;
-    refreshVaultGraph(links);
-    finishGraphLinkMode(linked ? "Lien créé entre les deux étoiles." : "Lien retiré de la carte.");
-  } catch (err) {
-    if (root === vaultPath) updateGraphLinkStatus(`Lien non enregistré — ${err}`);
-  } finally {
-    graphLinkPending = false;
-    btnLinkStars.disabled = false;
-  }
-}
-
 async function openFileInStudio(fileObj) {
   if (!fileObj || fileOperation) return;
   const request = ++fileOpenRequest;
@@ -1181,11 +1099,7 @@ async function openFileInStudio(fileObj) {
     }
     drawer.hidden = false;
     if (currentFile?.path !== fileObj.path) mountStudio(doc);
-    if (workspaceView === "graph") {
-      const keepSidebar = sidebarOpen;
-      setWorkspaceView("files");
-      sidebarOpen = keepSidebar;
-    }
+    setWorkspaceView("files");
     showStudio();
     renderOpenTabs();
     updateExplorer();
@@ -1601,83 +1515,31 @@ function openRenameModal(file = currentFile) {
   );
 }
 
-let resolvedLinksMap = Object.create(null);
-
 function readVault(root) {
-  return Promise.all([
-    invoke("scan_vault", { vaultPath: root }),
-    invoke("list_graph_links", { vaultPath: root }).catch(err => {
-      if (root === vaultPath) updateGraphLinkStatus(String(err), true);
-      return root === vaultPath ? savedGraphLinks : { manual: [], hidden: [] };
-    }),
-    invoke("list_vault_folders", { vaultPath: root }),
-  ]);
+  return invoke("scan_vault", { vaultPath: root });
 }
 
 async function reloadVault(fromCloud = false) {
   const root = vaultPath;
-  const revision = graphLinksRevision;
-  const [entries, links, folders] = await readVault(root);
-  if (root !== vaultPath) return;
-  applyVault(entries, revision === graphLinksRevision ? links : savedGraphLinks, folders);
+  const revision = ++vaultReadRevision;
+  const listing = await readVault(root);
+  if (root !== vaultPath || revision !== vaultReadRevision) return;
+  applyVault(listing);
   if (!fromCloud) cloudSync.request();
 }
 
-function applyVault(entries, links, folders) {
-  filesList = entries.map((e) => ({
-    path: e.path,
-    basename: e.basename,
-    ext: e.ext,
-    folder: e.folder,
-    stat: { mtime: e.mtime },
-    _meta: e,
-  }));
+function applyVault({ files, folders }) {
+  filesList = files;
   vaultFolders = folders;
+  vaultSearch = {};
   updateExplorer();
-  savedGraphLinks = links;
-  if (workspaceView === "graph") refreshVaultGraph(links);
+  if (!searchResults.hidden && !folderSwitching) showSearchMatches();
   gitPanel.refreshSoon();
   if (!drawer.hidden && !activeDocument()?.page && WEB_EXTENSIONS.has(currentFile?.ext)) {
     codeMirrorEditor?.invalidateProject();
     updateWebTabs();
     scheduleWebPreview();
   }
-}
-
-function refreshVaultGraph(links) {
-  savedGraphLinks = links;
-  const byName = new Map();
-  filesList.forEach((f) => {
-    byName.set(f.basename.toLowerCase(), f.path);
-    byName.set(f.path.toLowerCase(), f.path);
-  });
-
-  resolvedLinksMap = Object.create(null);
-
-  for (const f of filesList) {
-    const m = f._meta;
-    const targets = Object.create(null);
-    for (const link of m.links) {
-      const targetPath = byName.get(link.toLowerCase());
-      if (targetPath && targetPath !== f.path) targets[targetPath] = 1;
-    }
-    resolvedLinksMap[f.path] = targets;
-  }
-
-  graphManualLinks = new Map();
-  for (const [source, target] of links.manual) {
-    if (source !== target && resolvedLinksMap[source] && resolvedLinksMap[target]) {
-      const [first, second] = source < target ? [source, target] : [target, source];
-      if (!graphManualLinks.has(first)) graphManualLinks.set(first, new Set());
-      graphManualLinks.get(first).add(second);
-      resolvedLinksMap[source][target] = 1;
-    }
-  }
-  for (const [source, target] of links.hidden) {
-    if (resolvedLinksMap[source]) delete resolvedLinksMap[source][target];
-    if (resolvedLinksMap[target]) delete resolvedLinksMap[target][source];
-  }
-  galaxy?.update(vaultPath, filesList, vaultFolders, resolvedLinksMap);
 }
 
 /* ============================================================
@@ -1719,21 +1581,6 @@ document.getElementById("modal-input").addEventListener("keydown", (e) => {
     if (!drawer.hidden) focusActiveEditor();
   }
 });
-
-btnLinkStars.onclick = () => {
-  if (fileOperation || graphLinkPending) return;
-  if (graphLinkMode) {
-    finishGraphLinkMode();
-    return;
-  }
-  const openFile = drawer.hidden ? null : currentFile;
-  if (openFile) closeDrawer();
-  graphLinkMode = true;
-  btnLinkStars.setAttribute("aria-pressed", "true");
-  updateGraphLinkStatus("Pour relier ou délier deux fichiers, choisis la première étoile ou utilise la recherche.");
-  syncMapMotion();
-  if (openFile) selectGraphLinkSource(openFile);
-};
 
 btnColor.onclick = () => codeMirrorEditor?.pickColor();
 
@@ -1783,7 +1630,7 @@ async function openArduinoSchematic(target) {
 }
 
 const newMenu = document.getElementById("new-menu");
-document.getElementById("open-new-menu").onclick = () => newMenu.showModal();
+openNewMenu.onclick = () => newMenu.showModal();
 document.getElementById("close-new-menu").onclick = () => newMenu.close();
 
 function newFile(kind) {
@@ -1855,19 +1702,31 @@ document.getElementById("btn-new-arduino").onclick = () => {
   );
 };
 
+function syncFolderControls() {
+  workspacePicker.disabled = folderAdd.disabled = folderButton.disabled = choosingFolder || folderSwitching;
+  openNewMenu.disabled = folderSwitching || !vaultPath;
+  searchInput.disabled = folderSwitching;
+  vaultTree.setAttribute("aria-busy", String(folderSwitching));
+}
+
 async function switchFolder(newPath) {
   if (newPath === vaultPath) return true;
-  if (fileOperation || graphLinkPending || gitPanel.busy || pythonRunning || arduinoCompiling || ArduinoSchematic.isSaving || androidStudio.busy) {
+  if (fileOperation || gitPanel.busy || pythonRunning || arduinoCompiling || ArduinoSchematic.isSaving || androidStudio.busy) {
     alert("Attends la fin de l’opération en cours avant de changer de dossier.");
     return false;
   }
   if ((hasUnsavedDocuments() || ArduinoSchematic.hasUnsavedChanges) &&
       !confirm("Changer de dossier sans enregistrer les modifications ?")) return false;
-  fileOperation = true;
+  fileOperation = folderSwitching = true;
   fileOpenRequest++;
+  syncFolderControls();
+  setSearchResultsVisible(false);
+  const folderName = newPath.replace(/[\\/]+$/, "").split(/[\\/]/).pop() || newPath;
+  folderLoadMessage.textContent = "Ouverture de « " + folderName + " »…";
+  folderLoadProgress.hidden = false;
   try {
-    const [entries, links, folders] = await readVault(newPath);
-    finishGraphLinkMode();
+    const listing = await readVault(newPath);
+    vaultReadRevision++;
     closeDrawer();
     ArduinoSchematic.reset();
     currentFile = null;
@@ -1883,21 +1742,27 @@ async function switchFolder(newPath) {
     localStorage.setItem("sbbh_workspace_folders", JSON.stringify(workspaceFolders));
     localStorage.setItem("sbbh_vault_path", vaultPath);
     updateFolderPicker();
-    applyVault(entries, links, folders);
+    searchInput.value = "";
+    applyVault(listing);
+    folderLoadMessage.textContent = "";
+    showFilesPrompt();
     cloudSync.request();
     return true;
   } catch (error) {
-    alert(String(error));
+    folderLoadMessage.textContent = "Impossible d’ouvrir « " + folderName + " ». " + String(error);
     return false;
   } finally {
-    fileOperation = false;
+    fileOperation = folderSwitching = false;
+    folderLoadProgress.hidden = true;
+    syncFolderControls();
   }
 }
 
 async function chooseFolder() {
-  if (choosingFolder || choosingFile) return;
+  if (choosingFolder || choosingFile || folderSwitching) return;
   newMenu.close();
-  choosingFolder = folderAdd.disabled = folderButton.disabled = true;
+  choosingFolder = true;
+  syncFolderControls();
   try {
     const path = await invoke("choose_vault_folder");
     if (path && await switchFolder(path)) {
@@ -1907,7 +1772,8 @@ async function chooseFolder() {
   } catch (error) {
     alert(String(error));
   } finally {
-    choosingFolder = folderAdd.disabled = folderButton.disabled = false;
+    choosingFolder = false;
+    syncFolderControls();
   }
 }
 
@@ -2023,11 +1889,9 @@ document.getElementById("btn-clear-console").onclick = () => {
 };
 btnSave.onclick = () => saveCurrentFile(false);
 document.getElementById("btn-delete").onclick = deleteCurrentFile;
-viewGraph.onclick = () => {
-  if (workspaceView === "graph") {
-    sidebarOpen = false;
-    closeDrawer();
-  } else setWorkspaceView("graph");
+viewDashboard.onclick = () => {
+  setWorkspaceView("dashboard");
+  document.getElementById("dashboard-title").focus();
 };
 viewFiles.onclick = () => {
   setWorkspaceView("files");
@@ -2036,7 +1900,8 @@ viewFiles.onclick = () => {
   updateWorkspaceVisibility();
 };
 viewGit.onclick = () => {
-  sidebarOpen = !(sidebarOpen && sidebarPanel === "git");
+  sidebarOpen = workspaceView !== "files" || !(sidebarOpen && sidebarPanel === "git");
+  setWorkspaceView("files");
   showSidebarPanel("git");
   updateWorkspaceVisibility();
 };
@@ -2079,43 +1944,77 @@ drawerPath.onclick = (event) => {
 function setSearchResultsVisible(visible) {
   searchResults.inert = !visible;
   searchResults.hidden = !visible;
-  if (!visible) window.highlightNodes([]);
 }
 
-window.highlightNodes = paths => {
-  graphHighlights = [...paths];
-  galaxy?.highlightNodes(graphHighlights);
-};
-
 function showSearchMatches() {
-  const q = searchInput.value.trim().toLowerCase();
-  if (!q) { setSearchResultsVisible(false); return; }
-  const matches = filesList.filter(
-    (f) =>
-      f.path.toLowerCase().includes(q) ||
-      f._meta.headings.some((h) => h.toLowerCase().includes(q)) ||
-      f._meta.tags.some((t) => t.includes(q))
-  ).slice(0, 12);
+  const query = searchInput.value.trim().toLowerCase();
+  if (!query || searchInput.disabled) {
+    setSearchResultsVisible(false);
+    return;
+  }
 
-  searchResults.innerHTML = "";
-  if (!matches.length) { setSearchResultsVisible(false); return; }
+  const state = vaultSearch;
+  const matches = filesList.filter(file => file.path.toLowerCase().includes(query)).slice(0, 12);
+  if (matches.length < 12 && filesList.length && vaultPath && !state.pending && !state.index && !state.failed) {
+    state.pending = invoke("index_vault_search", { vaultPath }).then(index => {
+      state.index = index;
+    }).catch(error => {
+      state.failed = true;
+      console.warn("Recherche dans le contenu du dossier", error);
+    }).finally(() => {
+      state.pending = null;
+      if (state === vaultSearch && !searchResults.hidden) showSearchMatches();
+    });
+  }
 
-  for (const m of matches) {
-    const btn = document.createElement("button");
-    btn.className = "lab-search-item";
-    btn.innerHTML = `<span>${escapeHtml(m._meta.title)}</span><small>${escapeHtml(m.folder)}</small>`;
-    btn.onclick = () => {
+  if (state.index && matches.length < 12) {
+    const direct = new Set(matches);
+    for (const file of filesList) {
+      const metadata = state.index[file.path];
+      if (!metadata || direct.has(file)) continue;
+      if (metadata.headings.some(heading => heading.toLowerCase().includes(query)) ||
+          metadata.tags.some(tag => tag.includes(query))) matches.push(file);
+      if (matches.length === 12) break;
+    }
+  }
+
+  const focusedPath = searchResults.contains(document.activeElement) && document.activeElement.dataset.path;
+  const rows = matches.map(file => {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "lab-search-item";
+    button.dataset.path = file.path;
+    const title = document.createElement("span");
+    title.textContent = file.title;
+    const folder = document.createElement("small");
+    folder.textContent = file.folder;
+    button.append(title, folder);
+    button.onclick = () => {
       setSearchResultsVisible(false);
       searchInput.value = "";
-      activateGraphFile(m);
+      openFileInStudio(file);
     };
-    searchResults.appendChild(btn);
+    return button;
+  });
+  searchResults.replaceChildren(...rows);
+  if (!rows.length || (state.pending && rows.length < 12)) {
+    const status = document.createElement("p");
+    status.className = "lab-search-status";
+    status.setAttribute("role", "status");
+    status.textContent = state.pending ? "Recherche dans les titres et les tags…" :
+      state.failed ? "Recherche dans les titres et les tags indisponible." : "Aucun fichier trouvé.";
+    searchResults.append(status);
   }
-  window.highlightNodes(matches.map(file => file.path));
   setSearchResultsVisible(true);
+  if (focusedPath) (rows.find(row => row.dataset.path === focusedPath) ?? searchInput).focus();
 }
 
 searchInput.addEventListener("input", showSearchMatches);
+searchInput.addEventListener("keydown", event => {
+  if (event.key !== "Enter" || searchResults.hidden) return;
+  event.preventDefault();
+  searchResults.querySelector("button")?.click();
+});
 
 document.addEventListener("click", (e) => {
   if (!e.target.closest(".lab-search-wrap")) setSearchResultsVisible(false);
@@ -2129,10 +2028,11 @@ document.addEventListener("black-hole-language-change", () => {
 window.addEventListener("keydown", (e) => {
   if (e.defaultPrevented || window.BlackHoleSplash?.isOpen || !document.getElementById("lab-modal").hidden || colorDialog.open || newMenu.open || BlackHoleTools.isOpen
       || document.querySelector("dialog[open]")) return;
+  const editorVisible = workspaceView === "files" && !drawer.hidden;
   if (e.key === "F5") {
     e.preventDefault();
-    reloadVault().catch(error => alert(String(error)));
-  } else if (e.key === "F2" && !drawer.hidden) {
+    if (!folderSwitching) reloadVault().catch(error => alert(String(error)));
+  } else if (e.key === "F2" && editorVisible) {
     e.preventDefault();
     openRenameModal();
   } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
@@ -2144,36 +2044,30 @@ window.addEventListener("keydown", (e) => {
     e.preventDefault();
     if (e.shiftKey) chooseFolder();
     else chooseExternalFile();
-  } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "s" && !drawer.hidden) {
+  } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "s" && editorVisible) {
     e.preventDefault();
     saveCurrentFile(false);
-  } else if ((e.ctrlKey || e.metaKey) && !e.shiftKey && e.key.toLowerCase() === "w" && !drawer.hidden) {
+  } else if ((e.ctrlKey || e.metaKey) && !e.shiftKey && e.key.toLowerCase() === "w" && editorVisible) {
     e.preventDefault();
     const path = e.target.closest?.(".lab-open-tab")?.dataset.path ?? currentFile?.path;
     closeFileTab(path);
-  } else if ((e.ctrlKey || e.metaKey) && e.key === "Enter" && !drawer.hidden) {
+  } else if ((e.ctrlKey || e.metaKey) && e.key === "Enter" && editorVisible) {
     e.preventDefault();
     runCurrentCode();
   } else if (e.key === "Escape" && !searchResults.hidden && e.target.closest?.(".lab-search-wrap")) {
     e.preventDefault();
     setSearchResultsVisible(false);
     searchInput.focus();
-  } else if (e.key === "Escape" && !e.defaultPrevented && graphLinkMode && !graphLinkPending) {
-    finishGraphLinkMode();
-  } else if (e.key === "Escape" && !e.defaultPrevented && !drawer.hidden && acPopup.hidden) {
-    if (workspaceView === "graph") closeDrawer();
-  } else if (e.key === "Escape" && workspaceView === "graph" && galaxy?.escape()) {
-    e.preventDefault();
   }
 });
 
 /* ============================================================
-   Démarrage du workspace et du graphe
+   Démarrage de l’espace de travail
    ============================================================ */
 const cloudSync = BlackHoleSync.start({
   getRoot: () => vaultPath,
   canApply(path) {
-    if (fileOperation || graphLinkPending || gitPanel.busy || pythonRunning || arduinoCompiling
+    if (fileOperation || gitPanel.busy || pythonRunning || arduinoCompiling
         || openDocuments.has(path)) return false;
     if (path.endsWith(".sbbh-schematic.json") && (ArduinoSchematic.isOpen || ArduinoSchematic.hasUnsavedChanges)) {
       const sketchPath = path.split("/").slice(0, -1).join("/");
@@ -2192,65 +2086,25 @@ document.addEventListener("black-hole-vault-change", () => cloudSync.request());
   measureCharWidth();
 
   if (!vaultPath) {
-    vaultPath = await invoke("get_default_vault");
+    const defaultVault = await invoke("get_default_vault");
+    vaultPath ||= defaultVault;
     localStorage.setItem("sbbh_vault_path", vaultPath);
   }
   workspaceFolders = [...new Set([vaultPath, ...workspaceFolders])];
   localStorage.setItem("sbbh_workspace_folders", JSON.stringify(workspaceFolders));
   updateFolderPicker();
-  await reloadVault().catch(error => alert(String(error)));
+  await reloadVault();
+  showFilesPrompt();
   await window.__TAURI__.event.listen("external-file-ready", receiveExternalFiles);
   await receiveExternalFiles();
-  if (workspaceView === "graph") await ensureGraph();
-  splash?.finish();
 })().catch(error => {
-  window.BlackHoleSplash?.finish({ skipMinimum: true });
+  window.BlackHoleSplash?.dismiss();
+  document.getElementById("files-empty-title").textContent = "Dossier indisponible";
+  document.getElementById("files-empty-message").textContent = "Sélectionne un dossier dans l’explorateur.";
   alert(String(error));
 });
 
-function ensureGraph() {
-  if (!graphInitialization) {
-    graphInitialization = Promise.resolve().then(initializeGraph).catch(error => {
-      graphInitialization = undefined;
-      throw error;
-    });
-  }
-  return graphInitialization;
-}
-
-function initializeGraph() {
-  const decor = document.createElement("div");
-  decor.className = "galaxy-backdrop";
-  decor.setAttribute("aria-hidden", "true");
-  mapRoot.prepend(decor);
-  galaxy = BlackHoleGalaxy.create({
-    host: mapRoot,
-    decor,
-    onOpen: openFileInStudio,
-    onLink(file, start) {
-      if (!start) return activateGraphFile(file);
-      if (fileOperation || graphLinkPending) return;
-      graphLinkMode = true;
-      btnLinkStars.setAttribute("aria-pressed", "true");
-      selectGraphLinkSource(file);
-    },
-    onExplore(path) {
-      setWorkspaceView("files");
-      sidebarOpen = true;
-      showSidebarPanel("files");
-      updateWorkspaceVisibility();
-      explorer.revealFolder(path);
-    },
-    isManualLink: isManualGraphLink,
-  });
-  refreshVaultGraph(savedGraphLinks);
-  galaxy.highlightNodes(graphHighlights);
-  syncMapMotion();
-  createGalaxyBackdrop(decor, workspaceView !== "graph" || !drawer.hidden)
-    .then(backdrop => {
-      graphBackdrop = backdrop;
-      syncMapMotion();
-      window.addEventListener("pagehide", () => backdrop.destroy(), { once: true });
-    })
-    .catch(error => console.warn("[Black Hole] Fond du graphe", error));
+function showFilesPrompt() {
+  document.getElementById("files-empty-title").textContent = "Ouvre un fichier";
+  document.getElementById("files-empty-message").textContent = "Choisis un fichier dans l’arborescence ou utilise la recherche.";
 }

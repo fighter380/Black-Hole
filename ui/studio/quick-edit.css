@@ -57,7 +57,7 @@ button {
 button:hover:not(:disabled) { background: #343035; }
 button:active:not(:disabled) { transform: scale(.96); }
 button:focus-visible { outline: 2px solid var(--quick-accent); outline-offset: 1px; }
-#save-file.is-dirty:not(:disabled), #confirm-open button[value="save"] {
+#edit-here:not(:disabled), #save-file.is-dirty:not(:disabled), #confirm-open button[value="save"] {
   background: #3b2c21;
   border-color: #9c714a;
   color: #ffdaab;
@@ -69,6 +69,17 @@ main { min-height: 0; display: flex; flex-direction: column; justify-content: ce
 #editor .cm-activeLine, #editor .cm-activeLineGutter { background-color: #211d19; }
 #editor .cm-editor .cm-cursor { border-color: var(--quick-accent); }
 #editor .cm-editor .cm-selectionBackground { background: #7d572f67; }
+#preview-text {
+  flex: 1;
+  min-height: 0;
+  margin: 0;
+  padding: 16px;
+  overflow: auto;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font: 13px/1.55 var(--font-monospace);
+}
+#preview-text:focus-visible { outline: 2px solid var(--quick-accent); outline-offset: -2px; }
 #preview-image { min-height: 0; width: 100%; max-height: 100%; padding: 12px; object-fit: contain; }
 #status { min-width: 0; overflow-wrap: anywhere; padding-block: 3px; }
 dialog { background: var(--quick-panel); color: inherit; border: 1px solid var(--quick-border); border-radius: 9px; max-width: calc(100vw - 28px); padding: 16px; }

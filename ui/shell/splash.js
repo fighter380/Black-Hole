@@ -8,7 +8,8 @@
   const progressFill = splash.querySelector(".startup-splash__fill");
   const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)");
   const scenePlaybackRate = 0.6;
-  const minimumSplashTime = 17_000;
+  const splashTime = 5000;
+  const fadeTime = 240;
 
   let scene;
   let sceneRequested = false;
@@ -18,9 +19,8 @@
   let elapsedTime = 0;
   let needsResize = true;
   let lastDpr;
-  let bootStartedAt;
-  let progressTimer;
-  let workspaceReady = false;
+  const shownAt = performance.now();
+  let bootStarted = false;
   let leaving = false;
   let disposed = false;
 
@@ -122,6 +122,8 @@
     if (disposed) return;
     disposed = true;
     clearInterval(progressTimer);
+    clearTimeout(fadeTimer);
+    clearTimeout(deadlineTimer);
     releaseScene();
     observer.disconnect();
     document.removeEventListener("visibilitychange", syncMotion);
@@ -134,7 +136,7 @@
 
   function onLoad() {
     // A shell script that failed before boot must never leave the app covered.
-    if (bootStartedAt === undefined) cleanUp();
+    if (!bootStarted) cleanUp();
   }
 
   function progress(value) {
@@ -143,15 +145,7 @@
   }
 
   function updateProgress() {
-    const elapsed = performance.now() - bootStartedAt;
-    if (elapsed < minimumSplashTime) {
-      progress(Math.floor(94 * elapsed / minimumSplashTime));
-      return;
-    }
-
-    clearInterval(progressTimer);
-    if (workspaceReady) leave();
-    else progress(94);
+    progress(Math.min(99, Math.floor(100 * (performance.now() - shownAt) / splashTime)));
   }
 
   function leave() {
@@ -166,7 +160,8 @@
 
     splash.classList.add("is-leaving");
     const reduce = reducedMotion.matches;
-    const timing = { duration: reduce ? 120 : 240, easing: "cubic-bezier(0.23, 1, 0.32, 1)", fill: "forwards" };
+    const duration = Math.min(reduce ? 120 : fadeTime, Math.max(0, splashTime - (performance.now() - shownAt)));
+    const timing = { duration, easing: "cubic-bezier(0.23, 1, 0.32, 1)", fill: "forwards" };
     if (!reduce) content.animate({ transform: ["scale(1)", "scale(0.975)"] }, timing);
     const fade = splash.animate({ opacity: [1, 0] }, timing);
     fade.finished.then(cleanUp, cleanUp);
@@ -180,17 +175,13 @@
   window.addEventListener("load", onLoad, { once: true });
 
   splash.hidden = false;
+  const progressTimer = setInterval(updateProgress, 150);
+  const fadeTimer = setTimeout(leave, splashTime - fadeTime);
+  const deadlineTimer = setTimeout(cleanUp, splashTime);
   window.BlackHoleSplash = {
-    begin() {
-      bootStartedAt = performance.now();
-      progressTimer = setInterval(updateProgress, 150);
-    },
-    get isOpen() { return !leaving; },
-    finish({ skipMinimum = false } = {}) {
-      workspaceReady = true;
-      if (skipMinimum) leave();
-      else updateProgress();
-    },
+    begin() { bootStarted = true; },
+    get isOpen() { return !disposed; },
+    dismiss: cleanUp,
   };
   syncMotion();
 })();

@@ -4,10 +4,9 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Second Brain Black Hole — Code Lab</title>
-  <link rel="stylesheet" href="graph/black-hole-map.css" />
-  <link rel="stylesheet" href="graph/galaxy.css" />
   <link rel="stylesheet" href="shell/app.css" />
   <link rel="stylesheet" href="shell/workbench.css" />
+  <link rel="stylesheet" href="shell/dashboard.css" />
   <link rel="stylesheet" href="shell/splash.css" />
   <link rel="stylesheet" href="shell/motion.css" />
   <link rel="stylesheet" href="shell/active-indicators.css" />
@@ -25,11 +24,7 @@
     </div>
   </section>
   <script src="shell/splash.js"></script>
-  <div id="map-root" class="view-content"></div>
-
-  <nav class="lab-rail" aria-label="Navigation principale">
-    <button id="view-graph" class="lab-rail-button" type="button" aria-label="Graphe" title="Graphe" aria-pressed="true"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="5" r="2.5"/><circle cx="5" cy="18" r="2.5"/><circle cx="19" cy="18" r="2.5"/><path d="m11 7-5 9m7-9 5 9M8 18h8"/></svg></button>
-    <button id="view-files" class="lab-rail-button" type="button" aria-label="Fichiers" title="Fichiers" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7a2 2 0 0 1 2-2h5l2 3h7a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><path d="M3 10h18"/></svg></button>
+  <nav class="lab-rail" aria-label="Outils de l’atelier">
     <button id="view-git" class="lab-rail-button" type="button" aria-label="Git" title="Git" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="6" cy="4.5" r="2.5"/><circle cx="6" cy="19" r="2.5"/><circle cx="18" cy="6" r="2.5"/><path d="M6 7v9.5m0-3c7 0 12-1 12-5"/></svg><span id="git-rail-count" hidden></span></button>
     <button id="open-tools" class="lab-rail-button" type="button" aria-label="Outils et installations" title="Outils et installations">
       <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="m14 6 4 4 3-3a5 5 0 0 1-6 6l-8 8-3-3 8-8a5 5 0 0 1 6-6z"/></svg>
@@ -47,16 +42,25 @@
   <header class="lab-topbar">
     <div class="lab-project-title"><span>Black Hole</span>
       <select id="workspace-folders" class="lab-control" aria-label="Dossiers enregistrés"></select>
-      <button id="open-new-menu" class="lab-btn" type="button">＋ Nouveau</button>
-      <button id="btn-link-stars" class="lab-btn lab-graph-only" type="button" aria-pressed="false" title="Relier ou délier deux fichiers">Relier</button>
     </div>
     <div class="lab-search-wrap">
       <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="10.5" cy="10.5" r="6"/><path d="m15 15 5 5"/></svg><input id="lab-search" type="search" aria-label="Rechercher un code ou une note" title="Rechercher (Ctrl+K)" placeholder="Rechercher…" autocomplete="off" />
       <kbd aria-hidden="true">Ctrl+K</kbd>
       <div id="lab-search-results" class="lab-search-results" hidden inert></div>
     </div>
+    <div class="lab-topbar-actions">
+      <nav class="lab-workspace-nav" aria-label="Espace de travail">
+        <button id="view-files" class="lab-btn" type="button" aria-controls="file-explorer" aria-pressed="true">Fichiers</button>
+        <button id="view-dashboard" class="lab-btn" type="button" aria-controls="project-dashboard" aria-pressed="false">Dashboard</button>
+      </nav>
+      <button id="open-new-menu" class="lab-btn" type="button" disabled>Nouveau</button>
+    </div>
   </header>
-  <div id="link-stars-status" class="lab-link-status" role="status" hidden></div>
+
+  <div id="folder-load-status" class="lab-folder-load" role="status">
+    <progress id="folder-load-progress" aria-hidden="true" hidden></progress>
+    <span id="folder-load-message"></span>
+  </div>
 
   <aside id="file-explorer" class="lab-explorer" aria-labelledby="file-explorer-title" hidden>
     <header class="lab-explorer-header">
@@ -94,8 +98,22 @@
   <div id="explorer-splitter" class="lab-resize-handle lab-resize-handle--vertical" role="separator" aria-label="Largeur du panneau latéral" aria-controls="file-explorer" aria-orientation="vertical" tabindex="0" hidden></div>
 
   <main id="files-empty" class="lab-files-empty" hidden>
-    <h2>Ouvre un fichier</h2>
-    <p>Choisis un fichier dans l’arborescence.</p>
+    <div role="status">
+      <h2 id="files-empty-title">Ouverture du dossier</h2>
+      <p id="files-empty-message">Chargement de l’espace de travail…</p>
+    </div>
+  </main>
+
+  <main id="project-dashboard" class="lab-dashboard" aria-labelledby="dashboard-title" hidden>
+    <div class="lab-dashboard-inner">
+      <header class="lab-dashboard-header">
+        <div class="lab-dashboard-heading">
+          <h1 id="dashboard-title" tabindex="-1">Assistant IA personnel</h1>
+          <span class="lab-dashboard-soon">Soon</span>
+        </div>
+        <p>Ton compagnon vocal de bureau sur écran tactile, avec un ESP32-S3 côté écran et Hermes Agent sur ton PC.</p>
+      </header>
+    </div>
   </main>
 
   <aside id="code-drawer" class="lab-drawer" hidden>
@@ -464,8 +482,6 @@
   <script src="studio/color-picker.js"></script>
   <script src="studio/web-preview.js"></script>
   <script src="workspace/vault-explorer.js"></script>
-  <script src="graph/backdrop.js"></script>
-  <script src="graph/galaxy.js"></script>
   <script src="workspace/git-panel.js"></script>
   <script src="editor/web-editor.js"></script>
   <script src="arduino/arduino-serial.js"></script>

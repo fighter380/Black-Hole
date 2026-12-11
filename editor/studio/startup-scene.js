@@ -4,11 +4,11 @@ import { createStartupVisual } from "./startup-visual.js";
 
 const maxRenderPixels = 570_000;
 
-export function createStartupScene() {
+export function createStartupScene({ transparent = false, withDebris = true } = {}) {
   const canvas = document.createElement("canvas");
   canvas.className = "startup-splash__canvas";
   const context = canvas.getContext("webgl2", {
-    alpha: false,
+    alpha: transparent,
     antialias: true,
     depth: true,
     powerPreference: "low-power",
@@ -41,7 +41,7 @@ export function createStartupScene() {
 
   try {
     renderer = new WebGLRenderer({ canvas, context });
-    renderer.setClearColor(0x070709, 1);
+    renderer.setClearColor(0x070709, transparent ? 0 : 1);
     renderer.debug.checkShaderErrors = true;
     renderer.debug.onShaderError = (gl, program, vertex, fragment) => {
       shaderFailed = true;
@@ -53,8 +53,10 @@ export function createStartupScene() {
     };
 
     visual = createStartupVisual(scene);
-    debris = createStartupDebris(scene, visual.diskGroup);
-    debris.update(0);
+    if (withDebris) {
+      debris = createStartupDebris(scene, visual.diskGroup);
+      debris.update(0);
+    }
 
     return {
       canvas,
@@ -70,7 +72,7 @@ export function createStartupScene() {
       render(seconds) {
         if (context.isContextLost()) throw new Error("Contexte WebGL2 perdu avant le rendu.");
         visual.update(seconds);
-        debris.update(seconds);
+        debris?.update(seconds);
         renderer.render(scene, camera);
         if (checkGpu) {
           checkGpu = false;

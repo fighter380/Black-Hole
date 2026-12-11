@@ -2,6 +2,7 @@
 
 window.BlackHoleGalaxy = (() => {
   const fullCircle = 2 * Math.PI;
+  const rootOrbits = [.59, .71, .83];
   const fileLimit = 14;
   const month = 30 * 24 * 60 * 60 * 1000;
   const dateFormatter = new Intl.DateTimeFormat("fr", { dateStyle: "medium", timeStyle: "short" });
@@ -54,7 +55,10 @@ window.BlackHoleGalaxy = (() => {
     breadcrumbs.setAttribute("aria-label", "Niveau du graphe");
     const viewport = document.createElement("div");
     viewport.className = "galaxy-viewport";
-    overlay.append(breadcrumbs, viewport);
+    const hint = document.createElement("p");
+    hint.className = "galaxy-hint";
+    hint.textContent = "Cliquez sur un dossier pour explorer.";
+    overlay.append(breadcrumbs, viewport, hint);
     host.append(overlay);
 
     const card = document.createElement("aside");
@@ -78,6 +82,7 @@ window.BlackHoleGalaxy = (() => {
     let positions = new Map();
     let entries = [];
     let linkLayer;
+    let orbitLayer;
     let lastSize;
 
     function button(label, onClick) {
@@ -166,7 +171,15 @@ window.BlackHoleGalaxy = (() => {
       for (let depth = 1; depth <= parts.length; depth++) {
         trail.push(folders.get(parts.slice(0, depth).join("/")));
       }
-      breadcrumbs.replaceChildren(...trail.map(({ path, name }, index) => {
+      const crumbs = document.createDocumentFragment();
+      trail.forEach(({ path, name }, index) => {
+        if (index > 0) {
+          const separator = document.createElement("span");
+          separator.className = "galaxy-crumb-separator";
+          separator.setAttribute("aria-hidden", "true");
+          separator.textContent = "/";
+          crumbs.append(separator);
+        }
         const item = index === trail.length - 1
           ? document.createElement("span")
           : button(name, event => navigate(path, event.detail === 0));
@@ -176,8 +189,10 @@ window.BlackHoleGalaxy = (() => {
           item.setAttribute("aria-current", "location");
           item.tabIndex = -1;
         }
-        return item;
-      }));
+        crumbs.append(item);
+      });
+      breadcrumbs.replaceChildren(crumbs);
+      breadcrumbs.lastElementChild.scrollIntoView({ block: "nearest", inline: "nearest" });
     }
 
     function currentEntries() {
@@ -216,6 +231,11 @@ window.BlackHoleGalaxy = (() => {
       label.className = "galaxy-label";
       label.textContent = entry.name;
       if (entry.kind === "folder") {
+        const trace = document.createElement("span");
+        trace.className = "galaxy-trace";
+        trace.setAttribute("aria-hidden", "true");
+        control.append(trace);
+        dot.style.setProperty("--galaxy-core", `${8 + Math.min(4, Math.log2(1 + entry.count))}px`);
         const count = document.createElement("small");
         count.textContent = fileCount(entry.count);
         label.append(count);
@@ -245,10 +265,14 @@ window.BlackHoleGalaxy = (() => {
       stage = room;
       nodes = new Map();
       entries = currentEntries();
+      hint.hidden = focus !== null || entries.length === 0;
+      orbitLayer = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+      orbitLayer.classList.add("galaxy-orbits");
+      orbitLayer.setAttribute("aria-hidden", "true");
       linkLayer = document.createElementNS("http://www.w3.org/2000/svg", "svg");
       linkLayer.classList.add("galaxy-links");
       linkLayer.setAttribute("aria-hidden", "true");
-      room.append(linkLayer, ...entries.map(makeNode));
+      room.append(orbitLayer, linkLayer, ...entries.map(makeNode));
       if (!entries.length) {
         const empty = document.createElement("p");
         empty.className = "galaxy-empty";
@@ -299,35 +323,63 @@ window.BlackHoleGalaxy = (() => {
       const sorted = entries.map(entry => ({ entry, angle: hash(entry.path ?? "+") }))
         .sort((a, b) => a.angle - b.angle);
       const labelWidth = Math.min(140, Math.max(80, width * .19));
-      const horizontal = Math.max(0, width / 2 - labelWidth / 2 - 12);
-      const vertical = Math.max(0, height / 2 - 54);
+      const centerX = width / 2;
+      const centerY = height / 2;
+      const vertical = Math.max(0, centerY - 38);
+      const horizontal = Math.max(0, Math.min(centerX - labelWidth / 2 - 12, vertical * 1.65 + width * .08));
       const occupied = [];
       let fits = width >= 300 && height >= 220;
+      for (const node of nodes.values()) node.style.setProperty("--galaxy-label-width", `${labelWidth}px`);
+      const labels = new Map([...nodes].map(([key, node]) => {
+        const label = node.querySelector(".galaxy-label");
+        return [key, { width: label.offsetWidth, height: label.offsetHeight }];
+      }));
+      const now = Date.now();
       // Reserve 74% of an equal angular share before putting the hash offsets back in.
       // The seam between the last and first folders has the same minimum gap.
       sorted.forEach(({ entry, angle }, index) => {
         const bearing = -Math.PI / 2 + fullCircle * (.74 * index / sorted.length + .26 * angle);
-        const recent = entry.modified > 0 ? Math.exp(-Math.max(0, Date.now() - entry.modified) / month) : 0;
-        const radius = (focus === null ? .6 : .54) + .36 * (1 - recent);
-        const x = width / 2 + horizontal * radius * Math.cos(bearing);
-        const y = height / 2 + vertical * radius * Math.sin(bearing);
+        const recent = entry.modified > 0 ? Math.exp(-Math.max(0, now - entry.modified) / month) : 0;
+        const radius = focus === null
+          ? rootOrbits[0] + (rootOrbits[2] - rootOrbits[0]) * (1 - recent)
+          : .54 + .36 * (1 - recent);
+        const dx = horizontal * radius * Math.cos(bearing);
+        const dy = vertical * radius * Math.sin(bearing);
+        const x = centerX + dx;
+        const y = centerY + dy;
         const node = nodes.get(entry.path);
-        const boxHeight = entry.kind === "folder" ? 36 : 24;
-        const labelOffsets = Math.sin(bearing) > .3 ? [12, -boxHeight - 8, 24] : [-boxHeight - 8, 12, 24];
-        const box = labelOffsets.map(offset => ({
-          offset, l: x - labelWidth / 2, t: y + offset, r: x + labelWidth / 2, b: y + offset + boxHeight,
-        })).find(rect => rect.t >= 0 && rect.b <= height && occupied.every(other =>
-          rect.r + 2 <= other.l || rect.l >= other.r + 2 || rect.b + 2 <= other.t || rect.t >= other.b + 2));
-        if (box) occupied.push(box);
-        else fits = false;
+        const label = labels.get(entry.path);
+        const hit = entry.kind === "folder" ? 20 : 13;
+        const offset = entry.kind === "folder" ? 20 : 12;
+        const dotBox = { l: x - hit, t: y - hit, r: x + hit, b: y + hit };
+        const labelBox = { l: x - label.width / 2, t: y + offset, r: x + label.width / 2, b: y + offset + label.height };
+        for (const box of [dotBox, labelBox]) {
+          if (box.l < 0 || box.r > width || box.t < 0 || box.b > height || occupied.some(other =>
+            box.r + 2 > other.l && box.l < other.r + 2 && box.b + 2 > other.t && box.t < other.b + 2)) {
+            fits = false;
+          }
+        }
+        occupied.push(dotBox, labelBox);
         node.style.left = `${x}px`;
         node.style.top = `${y}px`;
-        node.style.setProperty("--galaxy-label-width", `${labelWidth}px`);
-        node.style.setProperty("--galaxy-label-offset", `${box?.offset ?? 12}px`);
-        node.style.setProperty("--galaxy-energy", String(.62 + .38 * recent));
+        node.style.setProperty("--galaxy-label-offset", `${offset}px`);
+        node.style.setProperty("--galaxy-energy", String(.76 + .24 * recent));
+        const trace = node.querySelector(".galaxy-trace");
+        if (trace) {
+          trace.style.width = `${Math.max(0, Math.hypot(dx, dy) - 48)}px`;
+          trace.style.transform = `rotate(${Math.atan2(-dy, -dx)}rad)`;
+        }
         positions.set(entry.path, { x, y });
       });
       stage.classList.toggle("is-list", !fits);
+      orbitLayer.replaceChildren(...(fits && focus === null ? rootOrbits.map(radius => {
+        const orbit = document.createElementNS(orbitLayer.namespaceURI, "ellipse");
+        orbit.setAttribute("cx", centerX);
+        orbit.setAttribute("cy", centerY);
+        orbit.setAttribute("rx", horizontal * radius);
+        orbit.setAttribute("ry", vertical * radius);
+        return orbit;
+      }) : []));
       if (fits) renderLinks();
       else linkLayer.replaceChildren();
       positionCard();

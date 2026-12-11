@@ -1,0 +1,42 @@
+.lab-dashboard {
+  position: fixed;
+  inset: var(--lab-content-top) 0 0 var(--lab-rail);
+  overflow: auto;
+  background: #1b1c20;
+  color: #eeedf3;
+}
+
+.lab-dashboard[hidden], .is-dashboard-view .lab-drawer { display: none; }
+
+.lab-dashboard-inner {
+  width: min(940px, 100%);
+  margin-inline: auto;
+  padding: clamp(20px, 4vw, 46px);
+}
+
+.lab-dashboard-header {
+  padding-bottom: 20px;
+  border-bottom: 1px solid var(--lab-border);
+}
+
+.lab-dashboard-heading { display: flex; flex-wrap: wrap; align-items: baseline; gap: 7px 12px; }
+
+.lab-dashboard-header h1 {
+  margin: 0 0 5px;
+  font-size: 30px;
+  line-height: 1.15;
+  font-weight: 650;
+  letter-spacing: -.025em;
+}
+
+.lab-dashboard-soon {
+  color: var(--lab-accent-text);
+  background: var(--lab-accent-surface);
+  border: 1px solid var(--lab-accent-border);
+  border-radius: 6px;
+  padding: 2px 8px;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.lab-dashboard p { margin: 4px 0 0; max-width: 64ch; color: #c2c3cf; line-height: 1.5; }

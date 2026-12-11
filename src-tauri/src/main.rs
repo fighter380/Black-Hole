@@ -81,7 +81,7 @@ fn main() {
             source_control::git_apply,
             vault::get_default_vault,
             vault::scan_vault,
-            vault::list_vault_folders,
+            vault::index_vault_search,
             vault::read_file,
             vault::read_editor_page,
             vault::read_web_files,

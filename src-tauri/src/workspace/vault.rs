@@ -1,4 +1,5 @@
-use serde::{Deserialize, Serialize};
+use serde::Serialize;
+use std::collections::HashMap;
 use std::fs::{self, File, OpenOptions};
 use std::io::{self, Read, Seek, SeekFrom, Write};
 use std::path::{Component, Path, PathBuf};
@@ -31,17 +32,25 @@ pub(crate) async fn choose_vault_folder(
     .map_err(|error| error.to_string())?
 }
 
-#[derive(Serialize, Deserialize, Clone)]
-pub(crate) struct FileEntry {
+#[derive(Serialize)]
+struct FileEntry {
     path: String,
     basename: String,
     ext: String,
     folder: String,
-    mtime: u64,
     title: String,
+}
+
+#[derive(Serialize)]
+pub(crate) struct VaultListing {
+    files: Vec<FileEntry>,
+    folders: Vec<String>,
+}
+
+#[derive(Serialize)]
+pub(crate) struct SearchMetadata {
     headings: Vec<String>,
     tags: Vec<String>,
-    links: Vec<String>,
 }
 
 fn ensure_starter_vault(dir: &Path) {
@@ -114,10 +123,9 @@ if __name__ == "__main__":
     );
 }
 
-fn parse_content_metadata(content: &str, ext: &str) -> (Vec<String>, Vec<String>, Vec<String>) {
+fn parse_search_metadata(content: &str, ext: &str) -> SearchMetadata {
     let mut headings = Vec::new();
     let mut tags = Vec::new();
-    let mut links = Vec::new();
 
     for line in content.lines() {
         let trimmed = line.trim();
@@ -147,20 +155,6 @@ fn parse_content_metadata(content: &str, ext: &str) -> (Vec<String>, Vec<String>
             }
         }
 
-        let mut cursor = trimmed;
-        while let Some(start) = cursor.find("[[") {
-            let after = &cursor[start + 2..];
-            if let Some(end) = after.find("]]") {
-                let raw = after[..end].split('|').next().unwrap_or("").trim();
-                if !raw.is_empty() {
-                    links.push(raw.to_string());
-                }
-                cursor = &after[end + 2..];
-            } else {
-                break;
-            }
-        }
-
         for word in trimmed.split_whitespace() {
             if word.starts_with('#') && word.len() > 1 && !word.starts_with("##") {
                 let clean: String = word[1..]
@@ -176,10 +170,8 @@ fn parse_content_metadata(content: &str, ext: &str) -> (Vec<String>, Vec<String>
 
     tags.sort();
     tags.dedup();
-    links.sort();
-    links.dedup();
 
-    (headings, tags, links)
+    SearchMetadata { headings, tags }
 }
 
 #[tauri::command]
@@ -234,6 +226,46 @@ mod tests {
         assert_eq!(restored, content);
         fs::write(&path, "petit fichier\r\n").unwrap();
         assert!(!editor_page(&path, None).unwrap().paged);
+    }
+
+    #[test]
+    fn vault_listing_preserves_empty_folders_and_defers_search_metadata() {
+        let temp = tempfile::tempdir().unwrap();
+        let root = temp.path();
+        for folder in ["Notes/Archives", "node_modules/package", ".git"] {
+            fs::create_dir_all(root.join(folder)).unwrap();
+        }
+        fs::write(
+            root.join("Notes/Plan.MD"),
+            "## Assistant vocal\n#Prototype\n",
+        )
+        .unwrap();
+        fs::write(root.join("notes.txt"), "Texte simple").unwrap();
+        fs::write(
+            root.join("node_modules/package/ignored.md"),
+            "## Dépendance",
+        )
+        .unwrap();
+        fs::write(root.join(".git/ignored.md"), "## Interne").unwrap();
+
+        let listing = scan_entries(root).unwrap();
+        assert_eq!(listing.folders, ["Notes", "Notes/Archives"]);
+        assert_eq!(listing.files.len(), 2);
+        let note = listing
+            .files
+            .iter()
+            .find(|file| file.path == "Notes/Plan.MD")
+            .unwrap();
+        assert_eq!(
+            (&*note.ext, &*note.folder, &*note.title),
+            ("md", "Notes", "Plan")
+        );
+
+        let index = search_metadata(root).unwrap();
+        assert_eq!(index.len(), 1);
+        assert_eq!(index["Notes/Plan.MD"].headings, ["Assistant vocal"]);
+        assert_eq!(index["Notes/Plan.MD"].tags, ["prototype"]);
+        assert!(scan_entries(&root.join("notes.txt")).is_err());
     }
 
     #[test]
@@ -300,105 +332,99 @@ fn vault_relative_path(root: &Path, path: &Path) -> Result<String, String> {
         .replace('\\', "/"))
 }
 
+fn editable_extension(path: &Path) -> Option<String> {
+    let ext = path.extension()?.to_str()?.to_lowercase();
+    EDITABLE_EXTENSIONS.contains(&ext.as_str()).then_some(ext)
+}
+
 #[tauri::command]
-pub(crate) async fn scan_vault(vault_path: String) -> Result<Vec<FileEntry>, String> {
-    tauri::async_runtime::spawn_blocking(move || scan_entries(vault_path))
+pub(crate) async fn scan_vault(vault_path: String) -> Result<VaultListing, String> {
+    tauri::async_runtime::spawn_blocking(move || scan_entries(Path::new(&vault_path)))
         .await
         .map_err(|error| error.to_string())?
 }
 
-fn scan_entries(vault_path: String) -> Result<Vec<FileEntry>, String> {
-    let root = PathBuf::from(&vault_path);
-    if !root.exists() {
-        return Err(format!("Dossier introuvable : {}", vault_path));
+fn scan_entries(root: &Path) -> Result<VaultListing, String> {
+    if !root.is_dir() {
+        return Err(format!("Dossier introuvable : {}", root.display()));
     }
 
-    let mut entries = Vec::new();
-
-    for entry in vault_entries(&root) {
+    let mut files = Vec::new();
+    let mut folders = Vec::new();
+    for entry in vault_entries(root).skip(1) {
+        let path = entry.path();
+        if entry.file_type().is_dir() {
+            folders.push(vault_relative_path(root, path)?);
+            continue;
+        }
         if !entry.file_type().is_file() {
             continue;
         }
-        let path = entry.path();
-        let ext = path
-            .extension()
-            .and_then(|s| s.to_str())
-            .unwrap_or("")
-            .to_lowercase();
-        if !EDITABLE_EXTENSIONS.contains(&ext.as_str()) {
+        let Some(ext) = editable_extension(path) else {
             continue;
-        }
-
-        let rel = vault_relative_path(&root, path)?;
-
+        };
+        let rel = vault_relative_path(root, path)?;
         let basename = path
             .file_stem()
             .and_then(|s| s.to_str())
             .unwrap_or(&rel)
             .to_string();
-
         let folder = rel
-            .split('/')
-            .next()
-            .filter(|_| rel.contains('/'))
-            .unwrap_or("Racine")
+            .split_once('/')
+            .map_or("Racine", |(parent, _)| parent)
             .to_string();
-
-        let mtime = fs::metadata(path)
-            .and_then(|m| m.modified())
-            .ok()
-            .and_then(|t| t.duration_since(UNIX_EPOCH).ok())
-            .map(|d| d.as_millis() as u64)
-            .unwrap_or(0);
-
-        let mut prefix = Vec::new();
-        let (headings, tags, links) =
-            match File::open(path).and_then(|file| file.take(64 * 1024).read_to_end(&mut prefix)) {
-                Ok(_) => parse_content_metadata(&String::from_utf8_lossy(&prefix), &ext),
-                Err(_) => Default::default(),
-            };
         let title = match ext.as_str() {
             "py" | "html" | "htm" | "css" | "js" | "ino" | "cpp" | "h" | "hpp" | "c" => {
                 format!("{basename}.{ext}")
             }
             _ => basename.clone(),
         };
-
-        entries.push(FileEntry {
+        files.push(FileEntry {
             path: rel,
             basename,
             ext,
             folder,
-            mtime,
             title,
-            headings,
-            tags,
-            links,
         });
     }
-
-    Ok(entries)
+    folders.sort();
+    Ok(VaultListing { files, folders })
 }
 
 #[tauri::command]
-pub(crate) async fn list_vault_folders(vault_path: String) -> Result<Vec<String>, String> {
-    tauri::async_runtime::spawn_blocking(move || collect_folders(&vault_path))
+pub(crate) async fn index_vault_search(
+    vault_path: String,
+) -> Result<HashMap<String, SearchMetadata>, String> {
+    tauri::async_runtime::spawn_blocking(move || search_metadata(Path::new(&vault_path)))
         .await
         .map_err(|error| error.to_string())?
 }
 
-fn collect_folders(vault_path: &str) -> Result<Vec<String>, String> {
-    let root = Path::new(&vault_path);
+fn search_metadata(root: &Path) -> Result<HashMap<String, SearchMetadata>, String> {
     if !root.is_dir() {
-        return Err(format!("Dossier introuvable : {vault_path}"));
+        return Err(format!("Dossier introuvable : {}", root.display()));
     }
 
-    let mut folders = vault_entries(root)
-        .filter(|entry| entry.depth() > 0 && entry.file_type().is_dir())
-        .map(|entry| vault_relative_path(root, entry.path()))
-        .collect::<Result<Vec<_>, _>>()?;
-    folders.sort();
-    Ok(folders)
+    let mut index = HashMap::new();
+    let mut prefix = Vec::new();
+    for entry in vault_entries(root).filter(|entry| entry.file_type().is_file()) {
+        let path = entry.path();
+        let Some(ext) = editable_extension(path) else {
+            continue;
+        };
+        prefix.clear();
+        if File::open(path)
+            .and_then(|file| file.take(64 * 1024).read_to_end(&mut prefix))
+            .is_err()
+        {
+            continue;
+        }
+        let metadata = parse_search_metadata(&String::from_utf8_lossy(&prefix), &ext);
+        if !metadata.headings.is_empty() || !metadata.tags.is_empty() {
+            index.insert(vault_relative_path(root, path)?, metadata);
+        }
+    }
+    Ok(index)
 }
 
 pub(crate) fn vault_file(vault_path: &str, rel_path: &str) -> Result<PathBuf, String> {

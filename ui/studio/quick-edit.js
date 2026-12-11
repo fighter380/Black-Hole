@@ -6,6 +6,8 @@ const byId = id => document.getElementById(id);
 const status = byId("status");
 const saveButton = byId("save-file");
 const openButton = byId("open-in-ide");
+const editButton = byId("edit-here");
+const previewText = byId("preview-text");
 const languageNames = {
   py: "Python", js: "JavaScript", ts: "TypeScript", json: "JSON", md: "Markdown",
   html: "HTML", css: "CSS", cpp: "C++", rs: "Rust", kt: "Kotlin", java: "Java", xml: "XML", txt: "Texte",
@@ -73,11 +75,11 @@ function updateDirtyState() {
   byId("file-dirty").hidden = !dirty;
   saveButton.disabled = saving || !dirty;
   saveButton.classList.toggle("is-dirty", dirty);
-  openButton.disabled = saving || opening;
+  editButton.disabled = openButton.disabled = saving || opening;
 }
 
 async function openInIde() {
-  if (saving || opening || closing || !editor) return;
+  if (saving || opening || closing || !file || openButton.hidden) return;
   opening = true;
   updateDirtyState();
   try {
@@ -131,8 +133,24 @@ async function init() {
   bom = raw.startsWith("\uFEFF") ? "\uFEFF" : "";
   lineEnding = raw.match(/\r\n|\n|\r/)?.[0] ?? "\n";
   saved = raw.slice(bom.length).replace(/\r\n?/g, "\n");
+  byId("language").textContent = ext === "ino" ? "Arduino" : languageNames[language];
+  openButton.hidden = false;
+  if (language === "txt") {
+    previewText.textContent = saved;
+    previewText.hidden = false;
+    editButton.hidden = false;
+    editButton.onclick = () => {
+      try { startEditing(language); }
+      catch (error) { status.textContent = String(error); }
+    };
+    status.textContent = "Aperçu en lecture seule";
+  } else startEditing(language);
+}
+
+function startEditing(language) {
+  const host = byId("editor");
   editor = StudioEditor.createCodeEditor({
-    parent: byId("editor"),
+    parent: host,
     language,
     content: saved,
     getPath: () => file.name,
@@ -144,9 +162,10 @@ async function init() {
       byId("cursor-position").textContent = `Ln ${line}, Col ${column}`;
     },
   });
-  byId("language").textContent = ext === "ino" ? "Arduino" : languageNames[language];
+  previewText.hidden = true;
+  editButton.hidden = true;
+  host.hidden = false;
   saveButton.hidden = false;
-  openButton.hidden = false;
   updateDirtyState();
   status.textContent = "Prêt";
   editor.focus();

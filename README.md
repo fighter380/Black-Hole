@@ -7,7 +7,7 @@
 | Les boutons et la structure des écrans | [ui/index.html](ui/index.html) |
 | Le thème, la disposition et la navigation générale | [ui/shell/](ui/shell/) |
 | L’explorateur et le panneau Git | [ui/workspace/](ui/workspace/) |
-| Le graphe et son rendu | [ui/graph/](ui/graph/) |
+| Le Dashboard de l’assistant IA | [ui/index.html](ui/index.html) et [ui/shell/dashboard.css](ui/shell/dashboard.css) |
 | Le schéma et le moniteur série | [ui/arduino/](ui/arduino/) |
 | L’aperçu Web et la palette de couleurs | [ui/studio/](ui/studio/) |
 | La coloration, l’autocomplétion et la simulation Arduino | [editor/](editor/) |
@@ -17,6 +17,10 @@
 | L’installateur Windows et la publication | [src-tauri/installer/](src-tauri/installer/) et [.github/workflows/auto-release.yml](.github/workflows/auto-release.yml) |
 
 Les fichiers de `ui/editor/` sont générés depuis `editor/`. Après une modification dans `editor/`, lance `npm run build:editor`.
+
+## Ouvrir un texte en aperçu
+
+L’ouverture rapide d’un fichier `.txt`, depuis le menu **Nouveau** ou avec Ctrl+O, affiche son contenu en lecture seule. **Modifier ici** active l’édition dans la fenêtre rapide. **Ouvrir dans l’app** transfère le fichier vers l’atelier.
 
 ## Développer une app Android
 

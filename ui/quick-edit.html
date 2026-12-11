@@ -17,12 +17,14 @@
       <span id="file-dirty" class="file-dirty" title="Modifications non enregistrées" aria-hidden="true" hidden></span>
     </div>
     <div class="actions">
+      <button id="edit-here" type="button" hidden>Modifier ici</button>
       <button id="save-file" type="button" title="Enregistrer (Ctrl+S)" hidden>Enregistrer</button>
-      <button id="open-in-ide" type="button" hidden>Ouvrir dans l’IDE</button>
+      <button id="open-in-ide" type="button" hidden>Ouvrir dans l’app</button>
     </div>
   </header>
   <main>
-    <div id="editor"></div>
+    <pre id="preview-text" aria-label="Contenu du fichier" tabindex="0" hidden></pre>
+    <div id="editor" hidden></div>
     <img id="preview-image" alt="" hidden />
   </main>
   <footer>
@@ -40,7 +42,7 @@
   </dialog>
   <dialog id="confirm-open" aria-labelledby="confirm-open-title">
     <form method="dialog">
-      <p id="confirm-open-title">Enregistrer les modifications avant d’ouvrir le fichier dans l’IDE ?</p>
+      <p id="confirm-open-title">Enregistrer les modifications avant d’ouvrir le fichier dans l’app ?</p>
       <div class="actions">
         <button type="submit" value="cancel" autofocus>Annuler</button>
         <button type="submit" value="save">Enregistrer et ouvrir</button>

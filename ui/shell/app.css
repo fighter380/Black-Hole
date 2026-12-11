@@ -68,21 +68,6 @@ html, body {
   outline-offset: 2px;
 }
 
-.lab-link-status {
-  position: fixed;
-  top: var(--lab-content-top);
-  right: 12px;
-  z-index: 1040;
-  max-width: min(450px, calc(100vw - 24px));
-  padding: 9px 12px;
-  border: 1px solid #72549c;
-  border-radius: 9px;
-  background: #241834;
-  color: #f0e2ff;
-  box-shadow: var(--shadow-s);
-  font-size: 12px;
-  pointer-events: none;
-}
 
 .lab-search-wrap { position: relative; }
 
@@ -169,8 +154,7 @@ html, body {
 }
 .lab-workspace > .lab-console { grid-area: 2 / 1; }
 
-.is-files-view #map-root { visibility: hidden; }
-.is-files-view .lab-graph-only, .is-files-view .lab-web-files { display: none; }
+.is-files-view .lab-web-files { display: none; }
 
 .lab-explorer {
   display: flex;
@@ -893,7 +877,6 @@ html, body {
   border-radius: 3px;
   cursor: pointer;
 }
-body:not(.is-files-view) .sbbh-view .sbbh-toolbar { top: var(--lab-content-top); }
 #app-version-indicator {
   width: 7px;
   height: 7px;
