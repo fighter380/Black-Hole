@@ -2,7 +2,7 @@ use crate::command_without_console;
 use crate::workspace::vault::{vault_file, write_new_file};
 use serde::Serialize;
 use std::fs;
-use std::io::{self, Read};
+use std::io::{self, Read, Write};
 use std::path::PathBuf;
 use std::process::{Child, Stdio};
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -24,6 +24,7 @@ pub struct RunResult {
     exit_code: i32,
     duration_ms: u128,
     stopped: bool,
+    script_path: PathBuf,
 }
 
 #[derive(Serialize)]
@@ -48,6 +49,46 @@ impl Drop for TemporaryScript {
     fn drop(&mut self) {
         let _ = fs::remove_file(&self.0);
     }
+}
+
+#[tauri::command]
+pub async fn check_python_source(
+    code: String,
+    rel_path: Option<String>,
+    vault_path: String,
+    python_bin: Option<String>,
+) -> Result<serde_json::Value, String> {
+    if code.len() > 512 * 1024 {
+        return Ok(serde_json::Value::Null);
+    }
+    tauri::async_runtime::spawn_blocking(move || {
+        let folder = match rel_path {
+            Some(path) => {
+                let mut file = vault_file(&vault_path, &path)?;
+                file.pop();
+                file
+            }
+            None => std::env::temp_dir(),
+        };
+        let mut child = command_without_console(python_executable(python_bin.as_deref()))
+            .args(["-B", "-c", include_str!("python_check.py")])
+            .arg(folder)
+            .env("PYTHONIOENCODING", "utf-8")
+            .env("PYTHONSAFEPATH", "1")
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::null())
+            .spawn()
+            .map_err(|error| error.to_string())?;
+        let written = child.stdin.take().unwrap().write_all(code.as_bytes());
+        let result = child
+            .wait_with_output()
+            .map_err(|error| error.to_string())?;
+        written.map_err(|error| error.to_string())?;
+        serde_json::from_slice(&result.stdout).map_err(|error| error.to_string())
+    })
+    .await
+    .map_err(|error| error.to_string())?
 }
 
 fn stream_output(
@@ -80,6 +121,17 @@ pub async fn run_python(
     python_bin: Option<String>,
     output: Channel<PythonOutput>,
     state: tauri::State<'_, RunningProcess>,
+) -> Result<RunResult, String> {
+    execute_python(code, rel_path, vault_path, python_bin, output, &state).await
+}
+
+async fn execute_python(
+    code: String,
+    rel_path: Option<String>,
+    vault_path: String,
+    python_bin: Option<String>,
+    output: Channel<PythonOutput>,
+    state: &RunningProcess,
 ) -> Result<RunResult, String> {
     let process = Arc::clone(&state.0);
 
@@ -150,6 +202,7 @@ pub async fn run_python(
             exit_code: result?.code().unwrap_or(-1),
             duration_ms: start.elapsed().as_millis(),
             stopped: finished.is_some_and(|run| run.stopped),
+            script_path: script,
         })
     })
     .await
@@ -176,4 +229,72 @@ pub fn stop_python(state: tauri::State<'_, RunningProcess>) -> Result<bool, Stri
         }
     }
     Ok(false)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use tauri::ipc::InvokeResponseBody;
+
+    #[test]
+    #[ignore = "Requires Python 3"]
+    fn checks_python_without_running_the_buffer_or_importing_local_modules() {
+        let folder = tempfile::tempdir().unwrap();
+        let root = folder.path().to_str().unwrap();
+        fs::write(folder.path().join("helper.py"), "raise RuntimeError()").unwrap();
+        let check = |source: &str| {
+            tauri::async_runtime::block_on(check_python_source(
+                source.into(),
+                Some("demo.py".into()),
+                root.into(),
+                None,
+            ))
+            .unwrap()
+        };
+        assert!(
+            check("import sys, json\nfrom helper.sub import test\nraise Exception()").is_null()
+        );
+        assert!(check("# import fake\ntext = 'import fake'\nfrom . import sibling").is_null());
+        let missing = check("import sys\nfrom sbbh_absent_xyz.pkg import x as z");
+        assert_eq!(missing["line"], 2);
+        assert_eq!(missing["module"], "sbbh_absent_xyz");
+        let multiple = check("import json, sbbh_absent_xyz as alias");
+        assert_eq!(multiple["module"], "sbbh_absent_xyz");
+        let syntax = check("# test\nif True\n    pass");
+        assert_eq!(syntax["line"], 2);
+        assert_eq!(syntax["kind"], "SyntaxError");
+        assert!(syntax["column"].as_u64().unwrap() > 0);
+    }
+
+    #[test]
+    #[ignore = "Requires the local Ollama server, a local GGUF model and the ollama Python package"]
+    fn run_ollama_example_in_python_console() {
+        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .parent()
+            .unwrap()
+            .join("examples/Ollama");
+        let received = Arc::new(Mutex::new(Vec::<u8>::new()));
+        let bytes = received.clone();
+        let output = Channel::new(move |message| {
+            if let InvokeResponseBody::Json(json) = message {
+                let event: serde_json::Value = serde_json::from_str(&json).unwrap();
+                let chunk: Vec<u8> = serde_json::from_value(event["bytes"].clone()).unwrap();
+                bytes.lock().unwrap().extend(chunk);
+            }
+            Ok(())
+        });
+        let result = tauri::async_runtime::block_on(execute_python(
+            String::new(),
+            Some("Bonjour.py".into()),
+            root.to_str().unwrap().into(),
+            None,
+            output,
+            &RunningProcess::default(),
+        ))
+        .unwrap();
+        let text = String::from_utf8_lossy(&received.lock().unwrap()).into_owned();
+        println!("{text}");
+        assert_eq!(result.exit_code, 0, "{text}");
+        assert!(!text.trim().is_empty());
+    }
 }

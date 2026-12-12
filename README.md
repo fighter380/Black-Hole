@@ -26,7 +26,7 @@ L’ouverture rapide d’un fichier `.txt`, depuis le menu **Nouveau** ou avec C
 ## Essayer l’ESP32-S3 sans carte
 
 1. Dans **Outils et installations**, vérifie **Arduino CLI**, **Cœur ESP32 d’Espressif** et **QEMU · ESP32-S3**. Installe les éléments manquants. Le cœur peut nécessiter plusieurs gigaoctets d’espace libre. Black Hole détecte aussi Arduino CLI fourni avec Arduino IDE sous Windows.
-2. Clique sur **Nouveau → Projet ESP32-S3**, garde le nom **Robot** et valide. Black Hole crée une copie du [croquis Robot](examples/ESP32-S3/Robot/Robot.ino) dans ton dossier.
+2. Clique sur **Nouveau → Projet ESP32-S3**, garde le nom **Robot** et valide. Black Hole copie le [croquis simplifié](examples/ESP32-S3/RobotSimple/RobotSimple.ino) et sa [bibliothèque d’écran](examples/ESP32-S3/RobotSimple/EcranBlackHole.h) dans ton dossier. Pour changer la couleur des yeux, modifie uniquement le code couleur dans `ecran.yeux(0x85F1DA);`.
 3. Clique sur **Émuler** même si le sélecteur indique **Aucun port**. Après la compilation, clique sur l’écran pour déplacer le regard ou envoie `salut` dans **Port série virtuel**. Arrête et relance l’émulation pour tester une modification. Changer de croquis arrête aussi QEMU.
 
 Pour un projet existant, ouvre son dossier dans Black Hole et sélectionne **ESP32-S3** dans le panneau du croquis. Le fichier principal doit porter le nom du dossier, par exemple `Robot/Robot.ino`. Le choix de carte est mémorisé localement par dossier. **Vérifier** compile le croquis. **Téléverser** nécessite une carte compatible et un port physique. Le modèle utilise le profil générique `esp32:esp32:esp32s3:FlashMode=dio` et le moniteur série à 115 200 bauds.
@@ -42,7 +42,23 @@ L’écran de Black Hole est un canevas de 800 × 480 pixels piloté par le port
 | `@BH SHOW` | Affiche l’image préparée. |
 | `TOUCH 400 240` | Message reçu par le croquis après un clic au centre de l’écran. |
 
-Les autres lignes s’affichent dans le journal série. Le pilote LCD et le contrôleur tactile du module Waveshare restent à intégrer pour la carte physique. Cette configuration de QEMU fonctionne sans réseau.
+Les autres lignes s’affichent dans le journal série. Cette configuration de QEMU fonctionne sans réseau. La bibliothèque `EcranBlackHole` pilote l’écran virtuel. Pour la carte physique, [Waveshare recommande LVGL 8.4.0](https://docs.waveshare.com/ESP32-S3-Touch-LCD-7C-BOX/Arduino). Il reste à intégrer les pilotes de l’écran et du tactile sur la carte.
+
+## Repérer une erreur Python
+
+Après une pause dans la saisie, Black Hole vérifie la syntaxe et les imports en début de ligne avec le Python choisi dans **Outils → Paquets Python**. Cette vérification locale analyse les scripts et les blocs Python des notes Markdown jusqu’à 512 Kio, sans les exécuter. Les imports conditionnels sont vérifiés à l’exécution.
+
+Clique sur **Ligne…** au-dessus de la console pour retrouver le code. En cas d’échec avec **Ctrl+Entrée**, la console conserve le détail de l’erreur. Si elle vient d’un autre fichier Python du projet, le bouton indique aussi son nom.
+
+Pour un module manquant, clique sur le bouton d’installation si tu reconnais le paquet proposé. Par exemple, `from PIL import Image` propose **Installer Pillow**. Sinon, **Installer un paquet…** permet de vérifier et saisir le nom toi-même. Relance le script après l’installation.
+
+## Discuter avec Ollama sur le PC
+
+1. Démarre Ollama avec au moins un modèle local. Dans **Outils → Paquets Python**, installe `ollama` si nécessaire.
+2. Dans **Fichiers → ＋ Dossier**, ouvre [examples](examples). Garde les trois fichiers du dossier [Ollama](examples/Ollama) ensemble.
+3. Ouvre [Discuter.py](examples/Ollama/Discuter.py) et appuie sur **Ctrl+Entrée**. La discussion s’ouvre dans une fenêtre séparée avec Tkinter. Le script utilise le serveur local sur `127.0.0.1:11434` et choisit de préférence un modèle Nemotron. Ferme la fenêtre pour arrêter le script.
+
+Pour poser une seule question depuis la console, modifie le texte dans [Bonjour.py](examples/Ollama/Bonjour.py) puis lance ce fichier avec **Ctrl+Entrée**. La console de Black Hole affiche la réponse. Elle ne permet pas de saisir un message pendant l’exécution.
 
 ## Développer une app Android
 

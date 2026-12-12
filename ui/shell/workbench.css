@@ -105,6 +105,30 @@ body.has-sidebar { --lab-left: calc(var(--lab-rail) + var(--lab-side)); }
 .lab-console-actions .lab-btn { min-height: 23px; padding: 2px 6px; font-size: 11px; }
 .lab-console-output { color: #e4e4ed; }
 
+#python-help:not([hidden]) {
+  display: flex; align-items: center; gap: 8px; padding: 5px 12px;
+  background: #352529; color: #ffb6b6; font-size: 13px; border-bottom: 1px solid #553338;
+}
+#python-help[data-tone="package"] { background: #352c24; color: #ffcd95; border-color: #574433; }
+#python-help[data-tone="info"] { background: #20342f; color: #aff1d5; border-color: #37594d; }
+#python-help .lab-btn { min-height: 25px; padding: 3px 8px; font-size: 12px; }
+#python-help [hidden] { display: none; }
+#python-message, #python-location, #python-package-open { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+#python-message { min-width: 0; flex: 1; }
+#python-location { color: inherit; max-width: 40%; font-variant-numeric: tabular-nums; }
+#python-package-open { max-width: 45%; }
+#python-dismiss { color: inherit; background: transparent; border-color: transparent; }
+#python-dismiss:hover { background: #ffffff12; }
+#code-editor-host[data-diagnostic]::after {
+  content: ""; pointer-events: none; position: absolute; z-index: 1;
+  top: var(--diagnostic-top); left: 0; right: 0; height: var(--diagnostic-height);
+  border-left: 3px solid #ff828c;
+  background: linear-gradient(90deg, #ff828c47 43px, #ff828c20 43px);
+}
+#code-editor-host[data-diagnostic="package"]::after {
+  border-color: #efb16e; background: linear-gradient(90deg, #efb16e47 43px, #efb16e1c 43px);
+}
+
 .lab-new-dialog {
   width: min(640px, calc(100vw - 30px)); max-height: calc(100vh - 28px); padding: 0; overflow: auto;
   background: #24252a; color: #f1f0f5; border: 1px solid #464851; border-radius: 13px; box-shadow: var(--shadow-l);

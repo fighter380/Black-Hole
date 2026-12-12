@@ -296,6 +296,12 @@
             <button id="btn-stop" class="lab-btn lab-btn-stop" type="button" hidden>■ Stop</button>
           </div>
         </div>
+        <aside id="python-help" aria-label="Diagnostic Python" hidden>
+          <button type="button" id="python-location" class="lab-btn" hidden></button>
+          <span id="python-message" role="status"></span>
+          <button id="python-package-open" class="lab-btn lab-btn-run" type="button" hidden></button>
+          <button id="python-dismiss" class="lab-btn" type="button" aria-label="Masquer le diagnostic">×</button>
+        </aside>
         <pre id="console-output" class="lab-console-output"></pre>
         <section id="arduino-serial-panel" class="lab-serial-panel" aria-label="Moniteur série" hidden>
           <div class="lab-serial-status-row">
@@ -398,11 +404,6 @@
       </footer>
     </form>
   </dialog>
-  <aside id="python-package-notice" class="lab-tools-toast" aria-label="Dépendance Python" hidden>
-    <p id="python-package-message" role="status"></p>
-    <button id="python-package-open" class="lab-btn lab-btn-run" type="button">Ouvrir les paquets</button>
-    <button id="python-package-dismiss" class="lab-btn" type="button" aria-label="Fermer la notification">×</button>
-  </aside>
 
   <div id="lab-modal" class="lab-modal" hidden>
     <div class="lab-modal-card">
@@ -518,6 +519,7 @@
   <script src="arduino/arduino-components.js"></script>
   <script src="arduino/arduino-schematic.js"></script>
   <script src="studio/tools.js"></script>
+  <script src="studio/python-help.js"></script>
   <script src="studio/android.js"></script>
   <script src="studio/windows-defaults.js"></script>
   <script src="editor/cloud-sync.js"></script>

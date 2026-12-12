@@ -70,6 +70,7 @@ function syncEditorScroll() {
   highlightPre.scrollTop = editor.scrollTop;
   highlightPre.scrollLeft = editor.scrollLeft;
   gutter.scrollTop = editor.scrollTop;
+  pythonHelp.syncScroll();
 }
 
 editor.addEventListener("scroll", syncEditorScroll);
@@ -464,6 +465,14 @@ function activeDocument() {
   return openDocuments.get(currentFile?.path);
 }
 
+const pythonHelp = PythonHelp.create({
+  current: activeDocument,
+  root: () => vaultPath,
+  documents: () => openDocuments.values(),
+  open: openFileInStudio,
+  onJump: hideAutocomplete,
+});
+
 function updateFileBreadcrumb(file) {
   const path = file.external?.display_path ?? file.path;
   const separator = Math.max(path.lastIndexOf("/"), path.lastIndexOf("\\"));
@@ -490,6 +499,7 @@ function trackEditorContent(text) {
   if (!doc || doc.page || text === doc.text) return;
   const wasDirty = isDirty(doc);
   doc.text = text;
+  if (["py", "md"].includes(doc.file.ext)) pythonHelp.changed(doc);
   ArduinoSchematic.sourceChanged();
   if (wasDirty !== isDirty(doc)) updateTabDirtyState(doc);
 }
@@ -1191,6 +1201,7 @@ function mountStudio(doc) {
   drawerBadge.textContent = currentFile.ext.toUpperCase();
   configureStudio();
   if (doc.page) {
+    pythonHelp.mount(doc);
     showLargeFilePage(doc);
     return;
   }
@@ -1217,6 +1228,7 @@ function mountStudio(doc) {
     renderEditorVisuals();
   }
   renderDocumentConsole(doc);
+  pythonHelp.mount(doc);
 }
 
 function showStudio() {
@@ -1284,14 +1296,6 @@ function renderDocumentConsole(doc) {
 function setDocumentConsole(doc, text, status, error = false) {
   doc.console = { text, status, error };
   if (doc === activeDocument()) renderDocumentConsole(doc);
-}
-
-function extractRunnablePython(text, ext) {
-  if (ext === "py") return text;
-  const fence = "\x60\x60\x60";
-  const re = new RegExp(fence + "(?:python|py)\\s*\\r?\\n([\\s\\S]*?)" + fence, "gi");
-  const blocks = [...text.matchAll(re)].map((m) => m[1]);
-  return blocks.length ? blocks.join("\n\n") : text;
 }
 
 async function compileArduino(doc, { upload = false, simulation = false } = {}) {
@@ -1375,10 +1379,10 @@ async function runCurrentCode() {
     return;
   }
   if (pythonRunning || !["py", "md"].includes(currentFile.ext)) return;
-  const codeToRun = extractRunnablePython(editor.value, currentFile.ext);
-  if (!codeToRun.trim()) return;
-
-  const root = vaultPath;
+  trackEditorContent(editor.value);
+  const params = pythonHelp.parameters(doc);
+  if (!params.code.trim()) return;
+  const executedText = doc.text;
   pythonRunning = true;
   syncCodeActions();
   if (!await saveCurrentFile(true)) {
@@ -1386,6 +1390,8 @@ async function runCurrentCode() {
     syncCodeActions();
     return;
   }
+  pythonHelp.clear(doc);
+  doc.runningPython = true;
   setDocumentConsole(doc, "", "En cours…");
 
   const output = new Channel();
@@ -1417,19 +1423,16 @@ async function runCurrentCode() {
     }
   };
 
+  let res;
   try {
-    const res = await invoke("run_python", {
-      code: codeToRun,
-      relPath: doc.file.ext === "py" ? doc.file.external?.name ?? doc.file.path : null,
-      vaultPath: doc.file.external?.parent ?? root,
-      pythonBin: localStorage.getItem("sbbh_python_bin") || null,
-      output,
-    });
-    for (const decoder of Object.values(decoders)) append(decoder.decode());
+    res = await invoke("run_python", { ...params, output });
+    append(decoders.stdout.decode());
+    const tail = decoders.stderr.decode();
+    stderrTail += tail;
+    append(tail);
     const status = res.stopped ? "Arrêté" : `Code ${res.exit_code} · ${res.duration_ms} ms`;
     setDocumentConsole(doc, displayedOutput() || "(Aucune sortie texte)", status,
       hasError || (!res.stopped && res.exit_code !== 0));
-    if (!res.stopped && res.exit_code !== 0) BlackHoleTools.reportPythonError(stderrTail);
   } catch (err) {
     append((text ? "\n" : "") + String(err));
     setDocumentConsole(doc, displayedOutput(), "Erreur", true);
@@ -1437,6 +1440,7 @@ async function runCurrentCode() {
     if (repaint !== undefined) cancelAnimationFrame(repaint);
     pythonRunning = false;
     syncCodeActions();
+    pythonHelp.finish(doc, params, res, stderrTail, filesList, executedText);
   }
 }
 
@@ -1934,7 +1938,10 @@ btnRun.onclick = runCurrentCode;
 btnStop.onclick = () => invoke("stop_python").catch(err => alert(String(err)));
 document.getElementById("btn-clear-console").onclick = () => {
   const doc = activeDocument();
-  if (doc && !pythonRunning && !arduinoCompiling) setDocumentConsole(doc, "", "Prêt");
+  if (doc && !pythonRunning && !arduinoCompiling) {
+    pythonHelp.clear(doc);
+    setDocumentConsole(doc, "", "Prêt");
+  }
 };
 btnSave.onclick = () => saveCurrentFile(false);
 document.getElementById("btn-delete").onclick = deleteCurrentFile;

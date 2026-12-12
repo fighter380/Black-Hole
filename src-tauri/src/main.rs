@@ -103,6 +103,7 @@ fn main() {
             oauth::complete_cloud_login,
             oauth::cancel_cloud_login,
             python::run_python,
+            python::check_python_source,
             tools::inspect_tools,
             tools::install_tool,
             tools::install_python_package,

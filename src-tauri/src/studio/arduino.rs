@@ -67,11 +67,12 @@ pub fn create_arduino_project(
         );
     }
 
-    let (parent, starter) = match board.unwrap_or_default() {
+    let board = board.unwrap_or_default();
+    let (parent, starter) = match board {
         Board::Uno => ("Arduino", STARTER),
         Board::Esp32s3 => (
             "ESP32-S3",
-            include_str!("../../../examples/ESP32-S3/Robot/Robot.ino"),
+            include_str!("../../../examples/ESP32-S3/RobotSimple/RobotSimple.ino"),
         ),
     };
     let relative = format!("{parent}/{name}");
@@ -80,9 +81,18 @@ pub fn create_arduino_project(
         fs::create_dir_all(parent).map_err(|error| error.to_string())?;
     }
     fs::create_dir(&folder).map_err(|error| format!("Création de {relative} — {error}"))?;
-    if let Err(error) = write_new_file(&folder.join(format!("{name}.ino")), starter) {
+    let sketch = folder.join(format!("{name}.ino"));
+    if let Err(error) = write_new_file(&sketch, starter) {
         let _ = fs::remove_dir(&folder);
         return Err(format!("Création du croquis — {error}"));
+    }
+    if board == Board::Esp32s3 {
+        let screen = include_str!("../../../examples/ESP32-S3/RobotSimple/EcranBlackHole.h");
+        if let Err(error) = write_new_file(&folder.join("EcranBlackHole.h"), screen) {
+            let _ = fs::remove_file(&sketch);
+            let _ = fs::remove_dir(&folder);
+            return Err(format!("Création de la bibliothèque d’écran — {error}"));
+        }
     }
     Ok(format!("{relative}/{name}.ino"))
 }
@@ -330,9 +340,15 @@ mod tests {
         let esp = create(Some(Board::Esp32s3)).unwrap();
         assert_eq!(esp, "ESP32-S3/Robot/Robot.ino");
         assert!(create(Some(Board::Esp32s3)).is_err());
-        assert!(fs::read_to_string(temp.path().join(esp))
-            .unwrap()
-            .contains("@BH SHOW"));
+        let sketch = fs::read_to_string(temp.path().join(esp)).unwrap();
+        assert!(sketch.contains(r#"#include "EcranBlackHole.h""#));
+        assert!(sketch.contains("ecran.yeux("));
+        assert!(!temp.path().join("Arduino/Robot/EcranBlackHole.h").exists());
+        assert!(
+            fs::read_to_string(temp.path().join("ESP32-S3/Robot/EcranBlackHole.h"))
+                .unwrap()
+                .contains("@BH SHOW")
+        );
         assert_eq!(Board::default().fqbn(), "arduino:avr:uno");
         assert_ne!(Board::Uno.build_dir(), Board::Esp32s3.build_dir());
         assert!(esp_image(root, "ESP32-S3/Robot")

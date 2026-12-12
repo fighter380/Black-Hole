@@ -7,14 +7,16 @@ window.BlackHoleTools = (({ invoke }) => {
   const log = el("tools-log");
   const pythonBin = el("tools-python-bin");
   const packageName = el("tools-pip-name");
-  const notice = el("python-package-notice");
   const installerButtons = [...dialog.querySelectorAll("[data-tool-install]")];
   const languageButtons = [...dialog.querySelectorAll("[data-language]")];
   const packages = new Map([
     ["requests", "requests"], ["PIL", "Pillow"], ["numpy", "numpy"], ["pandas", "pandas"],
     ["cv2", "opencv-python"], ["serial", "pyserial"], ["yaml", "PyYAML"], ["bs4", "beautifulsoup4"],
     ["matplotlib", "matplotlib"], ["flask", "Flask"], ["pygame", "pygame"], ["sklearn", "scikit-learn"],
-    ["fastapi", "fastapi"], ["pytest", "pytest"], ["openpyxl", "openpyxl"],
+    ["fastapi", "fastapi"], ["pytest", "pytest"], ["openpyxl", "openpyxl"], ["ollama", "ollama"],
+    ["dotenv", "python-dotenv"], ["discord", "discord.py"], ["websocket", "websocket-client"],
+    ["customtkinter", "customtkinter"], ["rich", "rich"], ["httpx", "httpx"], ["tqdm", "tqdm"],
+    ["sounddevice", "sounddevice"], ["speech_recognition", "SpeechRecognition"], ["pyttsx3", "pyttsx3"],
   ]);
   const supported = new Set(languageButtons.map(button => button.dataset.language));
   const disabledLanguages = new Set();
@@ -26,7 +28,6 @@ window.BlackHoleTools = (({ invoke }) => {
   let busy = false;
   let request = 0;
   let probing = false;
-  let missing;
 
   const settings = () => ({
     cliPath: localStorage.getItem("sbbh_arduino_cli") || null,
@@ -104,17 +105,18 @@ window.BlackHoleTools = (({ invoke }) => {
       log.textContent = details || "";
       log.hidden = !details;
       if (command === "install_python_package") {
-        missing = null;
-        notice.hidden = true;
         el("tools-python-hint").hidden = true;
+        document.dispatchEvent(new CustomEvent("black-hole-python-change", { detail: label }));
       }
+      return true;
     } catch (error) {
       status.textContent = `Installation de ${label} impossible.`;
       log.textContent = String(error);
       log.hidden = false;
+      return false;
     } finally {
       busy = false;
-      await inspect();
+      if (dialog.open) await inspect();
     }
   }
 
@@ -137,24 +139,14 @@ window.BlackHoleTools = (({ invoke }) => {
     const path = pythonBin.value.trim().replace(/^"|"$/g, "");
     if (path) localStorage.setItem("sbbh_python_bin", path);
     else localStorage.removeItem("sbbh_python_bin");
+    document.dispatchEvent(new Event("black-hole-python-change"));
     inspect();
   };
+  const installPackage = name => install("install_python_package", { package: name, pythonBin: settings().pythonBin }, name);
   el("tools-pip-form").onsubmit = event => {
     event.preventDefault();
     const name = packageName.value.trim();
-    if (name && versions?.pip) install("install_python_package", { package: name, pythonBin: settings().pythonBin }, name);
-  };
-  el("python-package-dismiss").onclick = () => { notice.hidden = true; };
-  el("python-package-open").onclick = () => {
-    if (!missing) return;
-    const hint = el("tools-python-hint");
-    hint.textContent = missing.package ? `Import manquant ${missing.module}. Paquet proposé ${missing.package}.`
-      : `Import manquant ${missing.module}. Indique le nom du paquet PyPI qui fournit ce module.`;
-    hint.hidden = false;
-    packageName.value = missing.package || "";
-    notice.hidden = true;
-    open("python");
-    packageName.focus();
+    if (name && versions?.pip) installPackage(name);
   };
 
   return {
@@ -166,14 +158,19 @@ window.BlackHoleTools = (({ invoke }) => {
       if (extension === "java") return extension;
       return supported.has(extension) && !disabledLanguages.has(extension) ? extension : null;
     },
-    reportPythonError(stderr) {
-      const module = stderr.match(/^ModuleNotFoundError: No module named ['"]([A-Za-z_]\w*)['"]/m)?.[1];
-      if (!module) return;
-      missing = { module, package: packages.get(module) };
-      el("python-package-message").textContent = missing.package
-        ? `Python ne trouve pas « ${module} ». Tu peux installer ${missing.package} dans Outils.`
-        : `Python ne trouve pas « ${module} ».`;
-      notice.hidden = false;
+    packageFor: module => packages.get(module),
+    async offerPackage(module) {
+      if (busy) return;
+      const name = packages.get(module);
+      if (name && await installPackage(name)) return;
+      const hint = el("tools-python-hint");
+      hint.textContent = name
+        ? `Vérifie l’interpréteur Python et le journal d’installation de ${name}.`
+        : `Python ne trouve pas « ${module} ». Vérifie le nom du paquet sur PyPI avant de l’installer. Il peut aussi s’agir d’un fichier local.`;
+      hint.hidden = false;
+      packageName.value = name || "";
+      open("python");
+      packageName.focus();
     },
   };
 })(window.__TAURI__.core);
