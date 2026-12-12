@@ -7,6 +7,7 @@
   <link rel="stylesheet" href="shell/app.css" />
   <link rel="stylesheet" href="shell/workbench.css" />
   <link rel="stylesheet" href="shell/dashboard.css" />
+  <link rel="stylesheet" href="arduino/esp32.css" />
   <link rel="stylesheet" href="shell/splash.css" />
   <link rel="stylesheet" href="shell/motion.css" />
   <link rel="stylesheet" href="shell/active-indicators.css" />
@@ -193,9 +194,13 @@
       <section id="arduino-tools" class="lab-arduino-tools" aria-label="Outils Arduino" hidden>
         <header class="lab-side-header">
         <div class="lab-serial-port-picker" id="arduino-port-picker" hidden>
-          <label for="arduino-port">Uno</label>
-          <select id="arduino-port" class="lab-control" aria-label="Port de la carte Arduino Uno"><option value="">Aucun port</option></select>
+          <select id="arduino-board" class="lab-control" aria-label="Carte du croquis" title="Carte du croquis">
+            <option value="uno">Uno R3</option>
+            <option value="esp32s3">ESP32-S3</option>
+          </select>
+          <select id="arduino-port" class="lab-control" aria-label="Port de la carte physique"><option value="">Aucun port</option></select>
         </div>
+        <button id="esp32-run" type="button" class="lab-btn lab-btn-run" hidden>▶ Émuler</button>
         <button id="btn-arduino-schematic" class="lab-btn" type="button" aria-controls="arduino-schematic" aria-expanded="false" title="Afficher le schéma" aria-label="Afficher le schéma">Schéma</button>
         <button id="schematic-simulate" type="button" class="lab-btn" title="Compiler et simuler le croquis" hidden>▶ Simuler</button>
         <details id="schematic-add" class="lab-arduino-menu" hidden>
@@ -219,6 +224,26 @@
           </div>
         </details>
         </header>
+        <section id="esp32-panel" aria-label="Émulateur ESP32-S3" hidden>
+          <div class="esp32-bar">
+            <strong>ESP32-S3</strong>
+            <span id="esp32-status" role="status">Prêt</span>
+            <button type="button" class="lab-btn" id="esp32-tools">Outils</button>
+          </div>
+          <div class="esp32-display">
+            <canvas id="esp32-screen" width="800" height="480" aria-label="Écran virtuel du croquis, 800 × 480"></canvas>
+            <div id="esp32-hint">Clique sur « Émuler » pour démarrer la carte virtuelle.</div>
+          </div>
+          <div class="esp32-bar">
+            <strong>Port série virtuel</strong>
+            <span>800 × 480</span>
+          </div>
+          <pre id="esp32-log" aria-label="Sortie série de QEMU" tabindex="0"></pre>
+          <form id="esp32-form">
+            <input id="esp32-input" class="lab-control" placeholder="Écris salut…" aria-label="Commande série virtuelle" maxlength="1000" disabled />
+            <button type="submit" class="lab-btn" disabled>Envoyer</button>
+          </form>
+        </section>
         <section id="arduino-schematic" hidden class="lab-schematic" aria-label="Schéma électrique">
           <div class="lab-schematic-sheet">
             <svg id="schematic-canvas" viewBox="0 0 1000 580" tabindex="0" aria-label="Schéma électrique. Molette pour zoomer, glisser sur le fond pour déplacer la vue.">
@@ -306,9 +331,10 @@
       <button id="btn-new-note" class="lab-btn" type="button"><span aria-hidden="true">Md</span> Note Markdown</button>
       <button id="btn-new-python" class="lab-btn" type="button"><span aria-hidden="true">&gt;_</span> Script Python</button>
       <button id="btn-new-site" class="lab-btn" type="button"><span aria-hidden="true">◎</span> Projet Web</button>
-      <button id="btn-new-arduino" class="lab-btn" type="button"><span aria-hidden="true">∞</span> Projet Arduino</button>
-      <button id="btn-new-directory" class="lab-btn" type="button"><span aria-hidden="true">＋</span> Nouveau dossier</button>
       <button id="btn-new" class="lab-btn" type="button"><span aria-hidden="true">▤</span> Fichier</button>
+      <button id="btn-new-arduino" class="lab-btn" type="button"><span aria-hidden="true">∞</span> Arduino Uno R3</button>
+      <button id="btn-new-esp32" class="lab-btn" type="button"><span aria-hidden="true">S3</span> Projet ESP32-S3</button>
+      <button id="btn-new-directory" class="lab-btn" type="button"><span aria-hidden="true">＋</span> Nouveau dossier</button>
     </div>
     <footer class="lab-open-actions">
       <button id="btn-open-external-file" class="lab-btn" type="button">Ouvrir en édition rapide… <kbd>Ctrl+O</kbd></button>
@@ -328,6 +354,8 @@
     <section data-tool-section="runtimes">
       <div class="lab-tool-row"><div><strong>Arduino CLI</strong><small data-tool-version="arduino_cli"></small></div><button class="lab-btn" type="button" data-tool-install="arduino_cli">Installer</button></div>
       <div class="lab-tool-row"><div><strong>Cœur Arduino AVR Boards</strong><small data-tool-version="arduino_avr"></small></div><button class="lab-btn" type="button" data-tool-install="arduino_avr">Installer</button></div>
+      <div class="lab-tool-row"><div><strong>Cœur ESP32 d’Espressif</strong><small data-tool-version="esp32"></small></div><button class="lab-btn" type="button" data-tool-install="esp32">Installer</button></div>
+      <div class="lab-tool-row"><div><strong>QEMU · ESP32-S3</strong><small data-tool-version="qemu"></small></div><button class="lab-btn" type="button" data-tool-install="qemu">Installer</button></div>
       <div class="lab-tool-row"><div><strong>Python</strong><small data-tool-version="python"></small></div><button class="lab-btn" type="button" data-tool-install="python">Installer</button></div>
       <div class="lab-tool-row"><div><strong>Node.js LTS</strong><small data-tool-version="node"></small></div><button class="lab-btn" type="button" data-tool-install="node">Installer</button></div>
       <div class="lab-tool-row"><div><strong>Rustup</strong><small data-tool-version="rust"></small></div><button class="lab-btn" type="button" data-tool-install="rust">Installer</button></div>
@@ -485,6 +513,7 @@
   <script src="workspace/git-panel.js"></script>
   <script src="editor/web-editor.js"></script>
   <script src="arduino/arduino-serial.js"></script>
+  <script src="arduino/esp32.js"></script>
   <script src="arduino/arduino-circuit.js"></script>
   <script src="arduino/arduino-components.js"></script>
   <script src="arduino/arduino-schematic.js"></script>

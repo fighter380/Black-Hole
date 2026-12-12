@@ -1,6 +1,6 @@
 use crate::command_without_console;
 use crate::workspace::vault::{replace_file_atomically, vault_file, write_new_file};
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::env;
 use std::fs;
@@ -9,7 +9,31 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::time::Instant;
 
-const UNO_FQBN: &str = "arduino:avr:uno";
+#[derive(Clone, Copy, Default, PartialEq, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Board {
+    #[default]
+    Uno,
+    Esp32s3,
+}
+
+impl Board {
+    fn fqbn(self) -> &'static str {
+        match self {
+            Self::Uno => "arduino:avr:uno",
+            // Espressif QEMU's flash does not support the default QIO boot mode.
+            Self::Esp32s3 => "esp32:esp32:esp32s3:FlashMode=dio",
+        }
+    }
+
+    fn build_dir(self) -> &'static str {
+        match self {
+            Self::Uno => ".build/uno",
+            Self::Esp32s3 => ".build/esp32s3",
+        }
+    }
+}
+
 const STARTER: &str = r#"const int ledPin = LED_BUILTIN;
 
 void setup() {
@@ -25,7 +49,11 @@ void loop() {
 "#;
 
 #[tauri::command]
-pub fn create_arduino_project(vault_path: String, name: String) -> Result<String, String> {
+pub fn create_arduino_project(
+    vault_path: String,
+    name: String,
+    board: Option<Board>,
+) -> Result<String, String> {
     if name.is_empty()
         || name.len() > 63
         || !name.starts_with(|ch: char| ch.is_ascii_alphanumeric() || ch == '_')
@@ -39,13 +67,20 @@ pub fn create_arduino_project(vault_path: String, name: String) -> Result<String
         );
     }
 
-    let relative = format!("Arduino/{name}");
+    let (parent, starter) = match board.unwrap_or_default() {
+        Board::Uno => ("Arduino", STARTER),
+        Board::Esp32s3 => (
+            "ESP32-S3",
+            include_str!("../../../examples/ESP32-S3/Robot/Robot.ino"),
+        ),
+    };
+    let relative = format!("{parent}/{name}");
     let folder = vault_file(&vault_path, &relative)?;
     if let Some(parent) = folder.parent() {
         fs::create_dir_all(parent).map_err(|error| error.to_string())?;
     }
     fs::create_dir(&folder).map_err(|error| format!("Création de {relative} — {error}"))?;
-    if let Err(error) = write_new_file(&folder.join(format!("{name}.ino")), STARTER) {
+    if let Err(error) = write_new_file(&folder.join(format!("{name}.ino")), starter) {
         let _ = fs::remove_dir(&folder);
         return Err(format!("Création du croquis — {error}"));
     }
@@ -109,7 +144,7 @@ pub(super) fn find_cli(cli_path: Option<String>) -> PathBuf {
     name.into()
 }
 
-fn sketch_folder(vault: &str, sketch: &str) -> Result<PathBuf, String> {
+pub(super) fn sketch_folder(vault: &str, sketch: &str) -> Result<PathBuf, String> {
     let folder = if sketch.is_empty() {
         fs::canonicalize(vault).map_err(|error| error.to_string())?
     } else {
@@ -126,7 +161,7 @@ fn sketch_folder(vault: &str, sketch: &str) -> Result<PathBuf, String> {
     Ok(folder)
 }
 
-fn run_cli(mut command: Command) -> Result<CompileResult, String> {
+fn run_cli(mut command: Command, board: Board) -> Result<CompileResult, String> {
     let start = Instant::now();
     let output = command.stdin(Stdio::null()).output().map_err(|error| {
         if error.kind() == ErrorKind::NotFound {
@@ -138,9 +173,16 @@ fn run_cli(mut command: Command) -> Result<CompileResult, String> {
     })?;
     let mut stderr = String::from_utf8_lossy(&output.stderr).into_owned();
     if stderr.contains("platform not installed")
-        || stderr.contains("Platform 'arduino:avr' not found")
+        || stderr.contains("Platform '")
+        || stderr.contains("platform not found")
+        || stderr.contains("not installed")
     {
-        stderr.push_str("\nInstalle le cœur Arduino AVR Boards ou lance : arduino-cli core install arduino:avr\n");
+        stderr.push_str(match board {
+            Board::Uno => "\nDans Outils et installations, installe le cœur Arduino AVR Boards.\n",
+            Board::Esp32s3 => {
+                "\nDans Outils et installations, installe le cœur ESP32 d’Espressif.\n"
+            }
+        });
     }
     Ok(CompileResult {
         stdout: String::from_utf8_lossy(&output.stdout).into_owned(),
@@ -157,8 +199,15 @@ pub async fn compile_arduino(
     sketch_path: String,
     cli_path: Option<String>,
     with_firmware: Option<bool>,
+    board: Option<Board>,
 ) -> Result<CompileResult, String> {
     tauri::async_runtime::spawn_blocking(move || {
+        let board = board.unwrap_or_default();
+        if board == Board::Esp32s3 && with_firmware == Some(true) {
+            return Err(
+                "Le simulateur AVR est réservé à l’Uno. Utilise Émuler pour l’ESP32-S3.".into(),
+            );
+        }
         let folder = sketch_folder(&vault_path, &sketch_path)?;
         let temporary = with_firmware
             .unwrap_or(false)
@@ -168,16 +217,16 @@ pub async fn compile_arduino(
         let artifacts = match &temporary {
             Some(dir) => dir.path().to_owned(),
             None => {
-                let relative = Path::new(&sketch_path).join(".build");
+                let relative = Path::new(&sketch_path).join(board.build_dir());
                 vault_file(&vault_path, &relative.to_string_lossy())?
             }
         };
         let mut command = command_without_console(find_cli(cli_path));
         command
-            .args(["compile", "--fqbn", UNO_FQBN, "--output-dir"])
+            .args(["compile", "--fqbn", board.fqbn(), "--output-dir"])
             .arg(&artifacts)
             .arg(&folder);
-        let mut result = run_cli(command)?;
+        let mut result = run_cli(command, board)?;
         if temporary.is_some() && result.exit_code == 0 {
             let name = folder.file_name().ok_or("Nom de croquis introuvable.")?;
             let mut filename = name.to_os_string();
@@ -203,22 +252,34 @@ pub async fn upload_arduino(
     sketch_path: String,
     cli_path: Option<String>,
     port: String,
+    board: Option<Board>,
 ) -> Result<CompileResult, String> {
     tauri::async_runtime::spawn_blocking(move || {
+        let board = board.unwrap_or_default();
         let folder = sketch_folder(&vault_path, &sketch_path)?;
-        let artifacts = Path::new(&sketch_path).join(".build");
+        let artifacts = Path::new(&sketch_path).join(board.build_dir());
         let artifacts = vault_file(&vault_path, &artifacts.to_string_lossy())?;
         let mut command = command_without_console(find_cli(cli_path));
         command
-            .args(["upload", "--fqbn", UNO_FQBN, "--port"])
+            .args(["upload", "--fqbn", board.fqbn(), "--port"])
             .arg(port)
             .arg("--input-dir")
             .arg(artifacts)
             .arg(folder);
-        run_cli(command)
+        run_cli(command, board)
     })
     .await
     .map_err(|error| error.to_string())?
+}
+
+pub(super) fn esp_image(vault: &str, sketch: &str) -> Result<PathBuf, String> {
+    let folder = sketch_folder(vault, sketch)?;
+    let mut filename = folder.file_name().ok_or("Croquis introuvable.")?.to_owned();
+    filename.push(".ino.merged.bin");
+    let rel = Path::new(sketch)
+        .join(Board::Esp32s3.build_dir())
+        .join(filename);
+    vault_file(vault, &rel.to_string_lossy())
 }
 
 fn schematic_path(vault: &str, sketch: &str) -> Result<PathBuf, String> {
@@ -254,4 +315,54 @@ pub fn save_arduino_schematic(
         return Err("Le schéma dépasse la taille prise en charge.".into());
     }
     replace_file_atomically(&path, &text).map_err(|error| error.to_string())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn projects_keep_separate_board_defaults_and_artifacts() {
+        let temp = tempfile::tempdir().unwrap();
+        let root = temp.path().to_str().unwrap();
+        let create = |board| create_arduino_project(root.into(), "Robot".into(), board);
+        assert_eq!(create(None).unwrap(), "Arduino/Robot/Robot.ino");
+        let esp = create(Some(Board::Esp32s3)).unwrap();
+        assert_eq!(esp, "ESP32-S3/Robot/Robot.ino");
+        assert!(create(Some(Board::Esp32s3)).is_err());
+        assert!(fs::read_to_string(temp.path().join(esp))
+            .unwrap()
+            .contains("@BH SHOW"));
+        assert_eq!(Board::default().fqbn(), "arduino:avr:uno");
+        assert_ne!(Board::Uno.build_dir(), Board::Esp32s3.build_dir());
+        assert!(esp_image(root, "ESP32-S3/Robot")
+            .unwrap()
+            .ends_with("ESP32-S3/Robot/.build/esp32s3/Robot.ino.merged.bin"));
+        assert!(esp_image(root, "../Robot").is_err());
+        assert!(serde_json::from_str::<Board>("\"unknown\"").is_err());
+    }
+
+    #[test]
+    #[ignore = "Requires Arduino CLI, arduino:avr and esp32:esp32"]
+    fn compile_real_sketches() {
+        let tmp = tempfile::tempdir().unwrap();
+        let root = tmp.path().to_str().unwrap();
+        for board in [Board::Uno, Board::Esp32s3] {
+            let path = create_arduino_project(root.into(), "Robot".into(), Some(board)).unwrap();
+            let sketch = path.rsplit_once('/').unwrap().0;
+            let result = tauri::async_runtime::block_on(compile_arduino(
+                root.into(),
+                sketch.into(),
+                None,
+                Some(board == Board::Uno),
+                Some(board),
+            ))
+            .unwrap();
+            assert_eq!(result.exit_code, 0, "{}\n{}", result.stdout, result.stderr);
+            match board {
+                Board::Uno => assert!(result.firmware.unwrap().starts_with(':')),
+                Board::Esp32s3 => assert!(esp_image(root, sketch).unwrap().is_file()),
+            }
+        }
+    }
 }

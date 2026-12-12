@@ -173,7 +173,7 @@
       return false;
     }
     if (!hasUnsavedDocuments() && !fileOperation && !gitPanel.busy &&
-        !BlackHoleTools.busy && !pythonRunning && !arduinoCompiling) return true;
+        !BlackHoleTools.busy && !pythonRunning && !arduinoCompiling && !Esp32.active) return true;
     showState("available", "Enregistre tes fichiers et termine les exécutions avant l’installation.");
     return false;
   }

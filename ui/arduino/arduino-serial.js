@@ -41,8 +41,7 @@ window.ArduinoSerial = {
     });
     byId("arduino-serial-bottom").onclick = scrollToBottom;
 
-    const rememberedBaud = localStorage.getItem("sbbh_serial_baud");
-    if ([...baud.options].some(option => option.value === rememberedBaud)) baud.value = rememberedBaud;
+    let baudKey = "sbbh_serial_baud";
 
     function render() {
       const serialShown = shown && panel === "serial";
@@ -174,7 +173,7 @@ window.ArduinoSerial = {
       status.textContent = "";
       render();
     };
-    baud.onchange = () => localStorage.setItem("sbbh_serial_baud", baud.value);
+    baud.onchange = () => localStorage.setItem(baudKey, baud.value);
     buildTab.onclick = () => setPanel("build");
     serialTab.onclick = () => setPanel("serial");
     refresh.onclick = refreshPorts;
@@ -199,7 +198,13 @@ window.ArduinoSerial = {
     };
 
     return {
-      show(visible) {
+      show(visible, board) {
+        if (visible && phase === "off") {
+          const esp = board === "esp32s3";
+          baudKey = esp ? "sbbh_serial_baud_esp32s3" : "sbbh_serial_baud";
+          const saved = localStorage.getItem(baudKey);
+          baud.value = [...baud.options].some(option => option.value === saved) ? saved : esp ? "115200" : "9600";
+        }
         const entering = visible && !shown;
         shown = visible;
         render();

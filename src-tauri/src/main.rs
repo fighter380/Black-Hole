@@ -8,7 +8,7 @@ mod studio;
 mod updates;
 mod workspace;
 
-use studio::{android, arduino, python, serial, tools};
+use studio::{android, arduino, esp32s3, python, serial, tools};
 use workspace::{external_files, oauth, source_control, sync, vault};
 
 fn command_without_console(program: impl AsRef<OsStr>) -> Command {
@@ -47,6 +47,7 @@ fn main() {
         .manage(python::RunningProcess::default())
         .manage(android::AndroidBuild::default())
         .manage(serial::SerialMonitor::default())
+        .manage(esp32s3::Emulator::default())
         .manage(updates::DownloadedUpdate::default())
         .manage(external_files::ExternalFiles::default())
         .manage(oauth::CloudLogin::default())
@@ -63,6 +64,9 @@ fn main() {
         })
         .on_window_event(|window, event| {
             if matches!(event, tauri::WindowEvent::Destroyed) {
+                if window.label() == "main" {
+                    window.state::<esp32s3::Emulator>().stop(None);
+                }
                 window
                     .state::<external_files::ExternalFiles>()
                     .remove_window(window.label());
@@ -113,6 +117,9 @@ fn main() {
             arduino::create_arduino_project,
             arduino::compile_arduino,
             arduino::upload_arduino,
+            esp32s3::start_esp32,
+            esp32s3::send_esp32,
+            esp32s3::stop_esp32,
             arduino::read_arduino_schematic,
             arduino::save_arduino_schematic,
             serial::list_serial_ports,

@@ -1,4 +1,4 @@
-use super::{arduino::find_cli, python::python_executable};
+use super::{arduino::find_cli, esp32s3, python::python_executable};
 use crate::command_without_console;
 use serde::{Deserialize, Serialize};
 use std::ffi::OsStr;
@@ -12,6 +12,8 @@ static INSTALLATION: Mutex<()> = Mutex::new(());
 pub enum Tool {
     ArduinoCli,
     ArduinoAvr,
+    Esp32,
+    Qemu,
     Python,
     Node,
     Rust,
@@ -21,6 +23,8 @@ pub enum Tool {
 pub struct ToolVersions {
     arduino_cli: Option<String>,
     arduino_avr: Option<String>,
+    esp32: Option<String>,
+    qemu: Option<String>,
     python: Option<String>,
     pip: Option<String>,
     node: Option<String>,
@@ -94,16 +98,20 @@ pub async fn inspect_tools(
     tauri::async_runtime::spawn_blocking(move || {
         let cli = find_cli(cli_path);
         let arduino_cli = version(&cli, &["version"]);
-        let arduino_avr = arduino_cli.as_ref().and_then(|_| {
-            let listed = execute(&cli, &["core", "list"]).ok()?;
-            let text = String::from_utf8_lossy(&listed.stdout);
-            text.lines().find_map(|line| {
-                let mut fields = line.split_whitespace();
-                (fields.next()? == "arduino:avr")
-                    .then(|| fields.next().map(str::to_owned))
-                    .flatten()
+        let cores = arduino_cli
+            .as_ref()
+            .and_then(|_| execute(&cli, &["core", "list"]).ok());
+        let core = |name: &str| {
+            cores.as_ref().and_then(|listed| {
+                let text = String::from_utf8_lossy(&listed.stdout);
+                text.lines().find_map(|line| {
+                    let mut fields = line.split_whitespace();
+                    (fields.next()? == name)
+                        .then(|| fields.next().map(str::to_owned))
+                        .flatten()
+                })
             })
-        });
+        };
         let executable = python_executable(python_bin.as_deref());
         let python = version(executable, &["--version"]);
         let pip = python
@@ -111,7 +119,9 @@ pub async fn inspect_tools(
             .and_then(|_| version(executable, &["-m", "pip", "--version"]));
         ToolVersions {
             arduino_cli,
-            arduino_avr,
+            arduino_avr: core("arduino:avr"),
+            esp32: core("esp32:esp32"),
+            qemu: esp32s3::version(),
             python,
             pip,
             node: version("node", &["--version"]),
@@ -128,6 +138,16 @@ pub async fn inspect_tools(
 pub async fn install_tool(tool: Tool, cli_path: Option<String>) -> Result<String, String> {
     install(move || {
         let id = match tool {
+            Tool::Qemu => return esp32s3::install(),
+            Tool::Esp32 => {
+                let cli = find_cli(cli_path);
+                let index = "https://espressif.github.io/arduino-esp32/package_esp32_index.json";
+                apply(&cli, &["core", "update-index", "--additional-urls", index])?;
+                return apply(
+                    cli,
+                    &["core", "install", "esp32:esp32", "--additional-urls", index],
+                );
+            }
             Tool::ArduinoAvr => {
                 let cli = find_cli(cli_path);
                 apply(&cli, &["core", "update-index"])?;

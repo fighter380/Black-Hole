@@ -40,9 +40,10 @@ window.BlackHoleTools = (({ invoke }) => {
     }
     for (const button of installerButtons) {
       const tool = button.dataset.toolInstall;
-      button.hidden = versions?.windows === false && tool !== "arduino_avr";
+      const core = tool === "arduino_avr" || tool === "esp32";
+      button.hidden = versions?.windows === false && !core && tool !== "qemu";
       button.disabled = busy || probing || Boolean(versions?.[tool]) ||
-        (tool === "arduino_avr" ? !versions?.arduino_cli : !versions?.winget);
+        (core ? !versions?.arduino_cli : tool !== "qemu" && !versions?.winget);
       button.textContent = versions?.[tool] ? "Détecté" : "Installer";
     }
     for (const button of languageButtons) {
@@ -51,7 +52,7 @@ window.BlackHoleTools = (({ invoke }) => {
       button.textContent = active ? "Désactiver" : "Activer";
     }
     el("tools-winget").textContent = versions?.windows === false
-      ? "Installe les outils avec le gestionnaire de paquets de ta distribution. Le cœur Arduino AVR peut être installé ici dès qu’Arduino CLI est détecté."
+      ? "Installe Arduino CLI via ta distribution. Les cœurs Arduino et QEMU pour Linux x64 peuvent être installés ici."
       : versions?.winget === false ? "WinGet n’est pas détecté. Les outils installés restent utilisables." : "";
     el("tools-refresh").disabled = busy || probing;
     el("tools-python-save").disabled = busy;
@@ -157,6 +158,7 @@ window.BlackHoleTools = (({ invoke }) => {
   };
 
   return {
+    open,
     get busy() { return busy; },
     get isOpen() { return dialog.open; },
     language(extension) {

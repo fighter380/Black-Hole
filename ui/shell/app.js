@@ -411,6 +411,7 @@ const btnColor = document.getElementById("btn-color");
 const btnArduinoCli = document.getElementById("btn-arduino-cli");
 const btnArduinoUpload = document.getElementById("btn-arduino-upload");
 const btnArduinoSchematic = document.getElementById("btn-arduino-schematic");
+const arduinoBoard = document.getElementById("arduino-board");
 const arduinoMore = document.getElementById("arduino-more");
 const arduinoTools = document.getElementById("arduino-tools");
 const arduinoConsoleToggle = document.getElementById("arduino-console-toggle");
@@ -1025,6 +1026,16 @@ function configureStudio() {
   const isWeb = !paged && WEB_EXTENSIONS.has(currentFile.ext);
   const isArduino = !paged && ARDUINO_EXTENSIONS.has(currentFile.ext);
   const isArduinoProject = isArduino && !currentFile.external;
+  const target = isArduinoProject ? currentArduinoTarget() : null;
+  arduinoBoard.value = Esp32.board(target);
+  const isEsp = arduinoBoard.value === "esp32s3";
+  const boardLabel = isEsp ? "ESP32-S3" : "Arduino Uno";
+  btnArduinoSchematic.hidden = isEsp;
+  Esp32.show(isEsp ? target : null);
+  if (isEsp && sidebarOpen && window.innerWidth <= 560) {
+    sidebarOpen = false;
+    updateWorkspaceVisibility();
+  }
   const extensionEditor = BlackHoleTools.language(currentFile.ext);
   const isPython = !paged && ["py", "md"].includes(currentFile.ext);
   drawer.classList.toggle("is-web", isWeb);
@@ -1041,7 +1052,7 @@ function configureStudio() {
   fileActions.hidden = btnSave.hidden && btnDelete.hidden;
   fileActions.open = false;
   arduinoTools.hidden = !isArduinoProject;
-  if (ArduinoSchematic.isOpen && !ArduinoSchematic.matches(currentArduinoTarget())) ArduinoSchematic.hide();
+  if (ArduinoSchematic.isOpen && (isEsp || !ArduinoSchematic.matches(target))) ArduinoSchematic.hide();
   editorHost.hidden = paged || isWeb || isArduino || Boolean(extensionEditor);
   codeMirrorEditorHost.hidden = paged || (!isWeb && !isArduino && !extensionEditor);
   largeFileView.hidden = !paged;
@@ -1052,12 +1063,12 @@ function configureStudio() {
     arduinoTools.after(studioConsole);
     studioConsole.hidden = !isPython;
   }
-  consoleTitle.textContent = isArduino ? "Compilation · Arduino Uno" : "Sortie Python";
+  consoleTitle.textContent = isArduino ? "Compilation · " + boardLabel : "Sortie Python";
   btnRun.textContent = isWeb ? "↻ Aperçu" : isArduino ? "✓ Vérifier" : "▶ Exécuter";
   btnRun.title = isWeb ? "Actualiser l’aperçu (Ctrl+Entrée)" :
-    isArduino ? "Compiler pour Arduino Uno (Ctrl+Entrée)" : "Exécuter Python (Ctrl+Entrée)";
+    isArduino ? `Compiler pour ${boardLabel} (Ctrl+Entrée)` : "Exécuter Python (Ctrl+Entrée)";
   btnRun.hidden = !isWeb && !isArduinoProject && !isPython;
-  arduinoSerial.show(isArduinoProject);
+  arduinoSerial.show(isArduinoProject, arduinoBoard.value);
   drawerBadge.dataset.language = currentFile.ext;
   syncSidePanel();
   if (isWeb) {
@@ -1083,6 +1094,8 @@ function syncCodeActions() {
   const isArduino = ARDUINO_EXTENSIONS.has(ext);
   const isWeb = WEB_EXTENSIONS.has(ext);
   btnRun.disabled = isArduino ? arduinoCompiling : !isWeb && pythonRunning;
+  arduinoBoard.disabled = arduinoCompiling || !currentArduinoTarget();
+  Esp32.setCompiling(arduinoCompiling);
   btnArduinoUpload.disabled = !isArduino || arduinoCompiling || !arduinoSerial.canUpload();
   btnStop.hidden = isArduino || isWeb || !pythonRunning;
 }
@@ -1213,13 +1226,14 @@ function showStudio() {
   updateWorkspaceVisibility();
   if (!paged && WEB_EXTENSIONS.has(currentFile?.ext)) scheduleWebPreview();
   const target = currentArduinoTarget();
-  if (target && !ArduinoSchematic.matches(target) && !ArduinoSchematic.hasUnsavedChanges) openArduinoSchematic(target);
+  if (target && Esp32.board(target) === "uno" && !ArduinoSchematic.matches(target) && !ArduinoSchematic.hasUnsavedChanges) openArduinoSchematic(target);
 }
 
 function closeDrawer() {
   fileOpenRequest++;
   fileActions.open = false;
   if (ArduinoSchematic.isOpen) ArduinoSchematic.hide();
+  Esp32.show(null);
   stopWebPreview();
   hideAutocomplete();
   drawer.hidden = true;
@@ -1295,12 +1309,15 @@ async function compileArduino(doc, { upload = false, simulation = false } = {}) 
   const parameters = {
     vaultPath: root,
     sketchPath,
+    board: Esp32.board({ vaultPath: root, sketchPath }),
     cliPath: localStorage.getItem("sbbh_arduino_cli") || null,
   };
+  const isEsp = parameters.board === "esp32s3";
+  if (simulation && isEsp) return;
   arduinoCompiling = true;
   arduinoSerial.setBusy(true);
   arduinoSerial.setPanel("build");
-  setDocumentConsole(doc, "Cible Arduino Uno (AVR)\n", "Compilation…");
+  setDocumentConsole(doc, isEsp ? "Cible ESP32-S3 (DIO)\n" : "Cible Arduino Uno (AVR)\n", "Compilation…");
   try {
     fileOperation = true;
     fileOpenRequest++;
@@ -1327,7 +1344,7 @@ async function compileArduino(doc, { upload = false, simulation = false } = {}) 
         flashedOk ? `Téléversé sur ${port}` : `Échec du téléversement sur ${port}`, !flashedOk);
       return;
     }
-    const compiled = simulation ? text : [text, "Ouvre Schéma → Compiler et simuler pour vérifier les LED."].filter(Boolean).join("\n\n");
+    const compiled = simulation || isEsp ? text : [text, "Ouvre Schéma → Compiler et simuler pour vérifier les LED."].filter(Boolean).join("\n\n");
     setDocumentConsole(doc, ok ? compiled : text || `Arduino CLI a renvoyé le code ${result.exit_code}.`,
       `${ok ? "Compilé" : "Échec"} · ${result.duration_ms} ms`, !ok);
     return ok ? result : undefined;
@@ -1604,6 +1621,24 @@ btnArduinoUpload.onclick = () => {
   const doc = activeDocument();
   if (doc && ARDUINO_EXTENSIONS.has(doc.file.ext)) compileArduino(doc, { upload: true });
 };
+arduinoBoard.onchange = () => {
+  const target = currentArduinoTarget();
+  if (!target || arduinoCompiling) return;
+  if (ArduinoSchematic.matches(target) && ArduinoSchematic.hasUnsavedChanges) {
+    arduinoBoard.value = Esp32.board(target);
+    alert("Enregistre le schéma avant de changer de carte.");
+    return;
+  }
+  Esp32.choose(target, arduinoBoard.value);
+  setDocumentConsole(activeDocument(), "", "Prêt");
+  configureStudio();
+  if (arduinoBoard.value === "uno") openArduinoSchematic(target);
+};
+document.getElementById("esp32-run").onclick = () => {
+  const target = currentArduinoTarget();
+  const doc = activeDocument();
+  if (target && doc && Esp32.board(target) === "esp32s3") Esp32.run(target, () => compileArduino(doc));
+};
 btnArduinoSchematic.onclick = async () => {
   const target = currentArduinoTarget();
   if (!target) {
@@ -1620,7 +1655,7 @@ btnArduinoSchematic.onclick = async () => {
 async function openArduinoSchematic(target) {
   const stillActive = () => {
     const active = currentArduinoTarget();
-    return active?.vaultPath === target.vaultPath && active?.sketchPath === target.sketchPath;
+    return active?.vaultPath === target.vaultPath && active?.sketchPath === target.sketchPath && Esp32.board(active) === "uno";
   };
   try {
     await ArduinoSchematic.open(target, async () => {
@@ -1692,19 +1727,28 @@ document.getElementById("btn-new-site").onclick = () => {
   );
 };
 
-document.getElementById("btn-new-arduino").onclick = () => {
+function newSketch(board) {
+  const esp = board === "esp32s3";
   newMenu.close();
   openModal(
-    "Nouveau croquis Arduino",
-    "Le dossier du croquis et le fichier .ino porteront le même nom.",
-    "Blink",
+    esp ? "Nouveau projet ESP32-S3" : "Nouveau croquis Arduino",
+    esp ? "Crée un robot avec un écran virtuel de 800 × 480. Aucun branchement nécessaire." :
+      "Le dossier du croquis et le fichier .ino porteront le même nom.",
+    esp ? "Robot" : "Blink",
     async name => {
-      const path = await invoke("create_arduino_project", { vaultPath, name });
+      const root = vaultPath;
+      const path = await invoke("create_arduino_project", { vaultPath: root, name, board });
+      if (root !== vaultPath) return;
+      Esp32.choose({ vaultPath, sketchPath: path.slice(0, path.lastIndexOf("/")) }, board);
       await reloadVault();
+      if (root !== vaultPath) return;
       await openFileInStudio(filesList.find(file => file.path === path));
+      if (esp && currentFile?.path === path) updateSidePanel({ collapsed: false });
     }
   );
-};
+}
+document.getElementById("btn-new-arduino").onclick = () => newSketch("uno");
+document.getElementById("btn-new-esp32").onclick = () => newSketch("esp32s3");
 
 function syncFolderControls() {
   workspacePicker.disabled = folderAdd.disabled = folderButton.disabled = choosingFolder || folderSwitching;

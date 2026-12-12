@@ -1,0 +1,37 @@
+#arduino-tools .lab-serial-port-picker { padding: 0; max-width: 100%; }
+#arduino-tools #arduino-board { flex: 0 0 auto; max-width: none; padding-left: 7px; }
+#arduino-tools #arduino-port { border-left: 1px solid var(--lab-border); border-radius: 0; padding-left: 6px; }
+#arduino-tools .lab-serial-port-picker option { background: var(--lab-panel); }
+#esp32-panel[hidden], #esp32-run[hidden], #btn-arduino-schematic[hidden], #esp32-hint[hidden] { display: none; }
+#esp32-panel {
+  display: flex; flex-direction: column; flex: 1; min-height: 0; padding: 8px 12px 12px;
+  overflow: auto; gap: 8px; background: var(--lab-panel);
+}
+.esp32-bar, #esp32-form { display: flex; align-items: center; gap: 8px; }
+.esp32-bar { flex-wrap: wrap; font-size: 12px; color: #b6b8c5; }
+.esp32-bar strong { font-weight: 600; color: var(--lab-text, #efeff3); }
+.esp32-bar span { flex: 1; min-width: 65px; overflow-wrap: anywhere; }
+.esp32-bar span:last-child { text-align: right; }
+.esp32-bar .lab-btn { min-height: 26px; padding: 3px 8px; }
+#esp32-status[data-phase="running"] { color: #85f1da; }
+#esp32-status[data-phase="error"] { color: #ffa9a2; }
+.esp32-display {
+  display: grid; place-items: center; position: relative; flex: 0 1 auto;
+  width: 100%; aspect-ratio: 5 / 3; min-height: 115px; max-height: 52vh;
+  border-radius: 12px; background: #091419; overflow: hidden;
+}
+#esp32-screen { position: absolute; width: 100%; height: 100%; object-fit: contain; }
+#esp32-screen[data-active] { cursor: crosshair; touch-action: manipulation; }
+#esp32-hint { position: relative; pointer-events: none; color: #c3d6d9; text-align: center; padding: 14px; max-width: 36ch; }
+#esp32-log {
+  flex: 1; min-height: 68px; margin: 0; padding: 9px; border-radius: 7px;
+  overflow: auto; overflow-wrap: anywhere; white-space: pre-wrap;
+  font: 12px/1.45 Consolas, monospace; background: #17191e; color: #ced2dd;
+}
+#esp32-form input { flex: 1; min-width: 0; }
+#arduino-tools:has(#esp32-panel:not([hidden])) .lab-console { flex: 0 1 190px; min-height: 110px; }
+#arduino-tools:has(#esp32-panel:not([hidden])) { overflow-y: auto; }
+#arduino-tools #esp32-panel:not([hidden]) { min-height: 325px; }
+@container (max-width: 660px) {
+  #arduino-tools:has(#esp32-panel:not([hidden])) .lab-side-header { position: sticky; top: 0; background: var(--lab-panel); }
+}

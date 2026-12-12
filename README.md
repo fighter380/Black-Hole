@@ -9,6 +9,7 @@
 | L’explorateur et le panneau Git | [ui/workspace/](ui/workspace/) |
 | Le Dashboard de l’assistant IA | [ui/index.html](ui/index.html) et [ui/shell/dashboard.css](ui/shell/dashboard.css) |
 | Le schéma et le moniteur série | [ui/arduino/](ui/arduino/) |
+| L’émulation ESP32-S3 et l’écran virtuel | [src-tauri/src/studio/esp32s3/](src-tauri/src/studio/esp32s3/) et [ui/arduino/esp32.js](ui/arduino/esp32.js) |
 | L’aperçu Web et la palette de couleurs | [ui/studio/](ui/studio/) |
 | La coloration, l’autocomplétion et la simulation Arduino | [editor/](editor/) |
 | Les commandes Rust pour les dossiers, les fichiers et Git | [src-tauri/src/workspace/](src-tauri/src/workspace/) |
@@ -21,6 +22,27 @@ Les fichiers de `ui/editor/` sont générés depuis `editor/`. Après une modifi
 ## Ouvrir un texte en aperçu
 
 L’ouverture rapide d’un fichier `.txt`, depuis le menu **Nouveau** ou avec Ctrl+O, affiche son contenu en lecture seule. **Modifier ici** active l’édition dans la fenêtre rapide. **Ouvrir dans l’app** transfère le fichier vers l’atelier.
+
+## Essayer l’ESP32-S3 sans carte
+
+1. Dans **Outils et installations**, vérifie **Arduino CLI**, **Cœur ESP32 d’Espressif** et **QEMU · ESP32-S3**. Installe les éléments manquants. Le cœur peut nécessiter plusieurs gigaoctets d’espace libre. Black Hole détecte aussi Arduino CLI fourni avec Arduino IDE sous Windows.
+2. Clique sur **Nouveau → Projet ESP32-S3**, garde le nom **Robot** et valide. Black Hole crée une copie du [croquis Robot](examples/ESP32-S3/Robot/Robot.ino) dans ton dossier.
+3. Clique sur **Émuler** même si le sélecteur indique **Aucun port**. Après la compilation, clique sur l’écran pour déplacer le regard ou envoie `salut` dans **Port série virtuel**. Arrête et relance l’émulation pour tester une modification. Changer de croquis arrête aussi QEMU.
+
+Pour un projet existant, ouvre son dossier dans Black Hole et sélectionne **ESP32-S3** dans le panneau du croquis. Le fichier principal doit porter le nom du dossier, par exemple `Robot/Robot.ino`. Le choix de carte est mémorisé localement par dossier. **Vérifier** compile le croquis. **Téléverser** nécessite une carte compatible et un port physique. Le modèle utilise le profil générique `esp32:esp32:esp32s3:FlashMode=dio` et le moniteur série à 115 200 bauds.
+
+[QEMU d’Espressif](https://github.com/espressif/esp-toolchain-docs/blob/main/qemu/esp32s3/README.md) exécute une copie temporaire de l’image `.ino.merged.bin`. La mémoire virtuelle repart de cette image à chaque lancement. L’installation intégrée de QEMU pour Windows et Linux x64 utilise `curl` et `tar` et vérifie l’empreinte SHA-256 de l’archive. Tu peux aussi ajouter le dossier de `qemu-system-xtensa` d’Espressif au PATH.
+
+L’écran de Black Hole est un canevas de 800 × 480 pixels piloté par le port série virtuel. Chaque commande occupe une ligne terminée par un retour à la ligne.
+
+| Échange | Effet |
+| --- | --- |
+| `@BH CLEAR 091419` | Remplit le fond avec une couleur RVB hexadécimale. |
+| `@BH RECT 223 160 94 160 47 85F1DA` | Dessine un rectangle arrondi selon les paramètres x, y, largeur, hauteur, rayon et couleur. |
+| `@BH SHOW` | Affiche l’image préparée. |
+| `TOUCH 400 240` | Message reçu par le croquis après un clic au centre de l’écran. |
+
+Les autres lignes s’affichent dans le journal série. Le pilote LCD et le contrôleur tactile du module Waveshare restent à intégrer pour la carte physique. Cette configuration de QEMU fonctionne sans réseau.
 
 ## Développer une app Android
 
